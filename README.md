@@ -37,13 +37,18 @@ plays a signal automatically.
 pio device list                      # find the Teensy port, e.g. /dev/cu.usbmodem123456701
 pio run -e normal -t upload          # build and flash the normal target
 pio device monitor                   # open USB serial (Ctrl-C to exit)
-pio device monitor -p /dev/cu.usbmodem123456701   # if several ports are listed
+pio device monitor -p /dev/cu.usbmodem123456701   # override the port if needed
 ```
 
 On a new Teensy, or after a crash, the upload may stop at "Waiting for Teensy
 device...". Press the white program button on the Teensy once. USB serial
 ignores the baud rate. `monitor_speed = 115200` is only there so the monitor
 has a value.
+
+`platformio.ini` limits the monitor to `/dev/cu.usbmodem*`, which is how a
+Teensy appears on macOS. This stops it from connecting to a paired Bluetooth
+headset's serial port. If no Teensy is connected, the monitor lists the
+available ports and asks you to choose. Press Ctrl-C instead.
 
 ## Prompt 1: input-only bring-up
 
