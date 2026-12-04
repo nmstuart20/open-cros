@@ -57,12 +57,29 @@ limiter. Keep the limiter ceiling in dBFS. Implement the sample
 processing and control logic in the hardware-independent library and
 keep the Arduino-side code thin.
 
-Implement the mute button, bounded 10 kΩ pot and a small USB serial
-interface for status, mute, deliberate enable and bounded gain changes.
-Choose free control pins that avoid the audio adaptor, I²S2 and SD card
-pins, and document them. Boot and watchdog recovery start muted.
-Enabling ramps up from zero. An invalid setting, stuck enable button or
-saved preset must never unmute the device at startup. Version and
+The only physical control is a 10 kΩ linear slide pot (Adafruit 4271)
+read on one analog input. The bottom of its travel is mute. Above that,
+quantize the position into fixed gain steps (for example 2 dB) up to
+the bounded maximum, mapping position to dB in firmware because the
+taper is linear. Average the ADC and use hysteresis on the mute zone and
+on each step boundary so noise and a resting slider cannot chatter.
+Deliberate enable means the slider has been seen in the mute zone since
+boot and then raised out of it. Boot, watchdog recovery and a serial
+mute all start or stay muted until that happens, and a slider left up at
+power-up never unmutes. Ramp gain increases from zero or the current
+gain at a bounded rate so a fast flick still fades in. Apply decreases
+and mute promptly. Wire the pot between 3.3 V and analog ground with a
+high-value pull-down on the wiper and a small series resistor in the top
+leg. Then an open wiper or top leg reads as mute, and a reading at the
+rail (open ground leg) is out of range. Treat an out-of-range reading
+as a fault: mute and require re-arming. Add a small USB serial interface
+for status (raw reading, step, gain, mute and arm state) and a serial
+mute. Serial cannot unmute or change gain in the normal target. Choose a
+free analog pin that avoids the audio adaptor, I²S2 and SD card pins
+(check the Rev D pinout, which routes an optional volume-pot footprint
+to A1), and document the wiring and resistor values. An invalid
+setting, a slider left up or a saved setting must never unmute the
+device at startup. Version and
 checksum any persisted settings and validate their ranges. Keep
 calibrated ceilings outside the ordinary user controls. Keep normal
 output muted until a valid fixture-derived calibration is supplied.
@@ -78,7 +95,10 @@ Test in the native environment with silence, positive and negative full
 scale, abrupt gain changes, block boundaries and corrupt settings.
 Verify the ceiling, the hard clip, channel routing, startup behavior,
 and that the watchdog-feed logic withholds feeding when either loop or
-audio progress stops. Compile the sketch. Identify which mute and
+audio progress stops. For the slider, verify that a slider up at boot
+stays muted until pulled down and raised, that serial mute holds until
+re-armed, that noise at a step or mute boundary does not chatter, that a
+full-travel jump ramps up, and that out-of-range readings mute. Compile the sketch. Identify which mute and
 watchdog behaviors still require observation at the physical output.
 ```
 
@@ -168,8 +188,9 @@ test signal and check the output recording for gaps and repeated blocks
 that the counters could miss. Detect incomplete recordings and interrupted
 serial logs. Test the runner on short synthetic clean and damaged traces.
 
-Provide an off-ear fault-test procedure covering boot, button and serial
-mute, power loss, unplug/replug, bad settings and a forced hang. Provide
+Provide an off-ear fault-test procedure covering boot, boot with the
+slider left up, slider and serial mute, a fast slider flick, an open
+pot lead, power loss, unplug/replug, bad settings and a forced hang. Provide
 a bench-only trigger for faults that cannot otherwise be reproduced.
 Stall the main loop and the audio update separately. Verify that each
 stops the watchdog feed, that the repeated-buffer buzz from a stalled
