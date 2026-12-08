@@ -5,6 +5,10 @@ for the plan and [phase_1_coding_prompts.md](phase_1_coding_prompts.md) for
 the Phase 1 coding tasks. Pinned toolchain versions are in
 [docs/toolchain.md](docs/toolchain.md).
 
+For the route that programs an existing pair of glasses, see the
+[smart-glasses CROS companion project](smart-glasses-cros/README.md). It
+compares Halo, Prism and other frames and gives the bench tests for choosing one.
+
 ## Layout
 
 | Path | Contents |
