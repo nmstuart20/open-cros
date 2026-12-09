@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="820" viewBox="0 0 1060 820">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1060" height="820" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 1 · W7 — Latency, response and hiss on EARS (plan §3)</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Front mic beside the LEFT ear canal, EarPod in the RIGHT ear, both EARS channels recorded together.</text>
+<rect x="300" y="150" width="440" height="260" rx="6" fill="#e8e4f3" stroke="#333" stroke-width="1.5"/>
+<text x="520.0" y="171" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">miniDSP EARS (top view)</text>
+<ellipse cx="400" cy="290" rx="50" ry="66" fill="#f2d9c9" stroke="#333" stroke-width="1.5"/>
+<ellipse cx="640" cy="290" rx="50" ry="66" fill="#f2d9c9" stroke="#333" stroke-width="1.5"/>
+<text x="420" y="382" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">L ear = source reference</text>
+<text x="640" y="382" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">R ear = routed output</text>
+<rect x="628" y="276" width="24" height="28" rx="8" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<rect x="352" y="270" width="18" height="40" rx="2" fill="#f4e6f6" stroke="#333" stroke-width="1.5"/>
+<text x="346" y="262" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#111">front mic</text>
+<rect x="512" y="185" width="16" height="215" rx="2" fill="#9e9e9e" stroke="#555" stroke-width="1.5"/>
+<text x="520" y="440" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">acoustic shield</text>
+<text x="520" y="455" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#555">(foam board)</text>
+<polygon points="106,281 116,281 130,268 130,312 116,299 106,299" fill="#ddd" stroke="#333" stroke-width="1.5"/>
+<path d="M 139.0 275.6 Q 149.8 290 139.0 304.4" fill="none" stroke="#888" stroke-width="1.6"/>
+<path d="M 144.0 267.6 Q 160.8 290 144.0 312.4" fill="none" stroke="#888" stroke-width="1.6"/>
+<text x="120" y="332.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">chirp speaker</text>
+<text x="120" y="347.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">(stimulus)</text>
+<polyline points="150,280 352,280" fill="none" stroke="#555555" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<polyline points="150,300 395,300" fill="none" stroke="#555555" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="250" y="268" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">d_mic</text>
+<text x="250" y="320" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">d_ear</text>
+<rect x="320" y="520" width="260" height="110" rx="6" fill="#e3efe0" stroke="#333" stroke-width="1.5"/>
+<text x="450.0" y="541" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Teensy + Rev D</text>
+<text x="450.0" y="559.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">normal firmware</text>
+<text x="450.0" y="574.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">build under test</text>
+<polyline points="361,310 361,520" fill="none" stroke="#2ca02c" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="355" y="470" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#111">mic lead</text>
+<polyline points="580,575 640,575 640,304" fill="none" stroke="#e7298a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="650" y="470" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#111">L-pad lead</text>
+<rect x="800" y="150" width="220" height="120" rx="6" fill="#eeeeee" stroke="#333" stroke-width="1.5"/>
+<text x="910.0" y="171" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Computer</text>
+<text x="910.0" y="189.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">REW / recorder:</text>
+<text x="910.0" y="204.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">both EARS ears together,</text>
+<text x="910.0" y="220.05" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">48 kHz</text>
+<polyline points="740,210 800,210" fill="none" stroke="#7f7f7f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="40" y="660" width="480" height="115.0" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="52" y="682" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Runs</text>
+<text x="52" y="706.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">1. Routing muted: how much direct sound leaks to the R ear.</text>
+<text x="52" y="723.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">2. Routing on: correlate L reference with the R arrival. Subtract</text>
+<text x="52" y="740.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    the path difference (d_mic − d_ear: ≈0.29 ms per 10 cm). Repeat</text>
+<text x="52" y="757.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    across restarts.</text>
+<rect x="540" y="660" width="480" height="97.75" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="552" y="682" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Same layout, other checks</text>
+<text x="552" y="706.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Response: sweep with routing on vs muted.</text>
+<text x="552" y="723.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Hiss: speaker silent, routed vs muted floor.</text>
+<text x="552" y="740.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Faults (W8) and soak (W9) also use this layout.</text>
+</svg>

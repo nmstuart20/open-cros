@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="1160" viewBox="0 0 1300 1160">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1300" height="1160" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 2 · N1 — Neck pod (spare Teensy + second Rev D, battery)</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Same circuit as Phase 1. New parts: power bank, enclosure, long mic cable with a ground beside BCLK, strain reliefs.</text>
+<rect x="300" y="140" width="580" height="730" rx="14" fill="#fbfbfb" stroke="#777" stroke-width="1.5" stroke-dasharray="9 6"/>
+<text x="316" y="166" font-family="Helvetica, Arial, sans-serif" font-size="14" text-anchor="start" font-weight="bold" fill="#555">Neck pod enclosure</text>
+<rect x="990" y="130" width="280" height="540" rx="14" fill="#f8f8f8" stroke="#777" stroke-width="1.5" stroke-dasharray="9 6"/>
+<rect x="330" y="200" width="260" height="640" rx="6" fill="#e3efe0" stroke="#333" stroke-width="1.5"/>
+<text x="460.0" y="221" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Teensy 4.1 #2</text>
+<text x="460.0" y="239.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">on Rev D adaptor #2</text>
+<text x="460.0" y="254.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">(stacked as in W0)</text>
+<rect x="40" y="230" width="200" height="100" rx="6" fill="#fdf6e3" stroke="#333" stroke-width="1.5"/>
+<text x="140.0" y="251" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">USB power bank</text>
+<text x="140.0" y="269.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">Micro-USB to the Teensy</text>
+<text x="140.0" y="284.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">(data cable for uploads)</text>
+<polyline points="240,280 330,280" fill="none" stroke="#7f7f7f" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="293" y="268" width="14" height="24" rx="2" fill="#bbb" stroke="#777" stroke-width="1.5"/>
+<rect x="586" y="296" width="8" height="8" rx="1" fill="#d62728" stroke="#d62728" stroke-width="1"/>
+<text x="580" y="304" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">3.3V</text>
+<rect x="586" y="326" width="8" height="8" rx="1" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="580" y="334" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">GND</text>
+<rect x="586" y="356" width="8" height="8" rx="1" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="1"/>
+<text x="580" y="364" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">pin 4 · BCLK2</text>
+<rect x="586" y="416" width="8" height="8" rx="1" fill="#1f77b4" stroke="#1f77b4" stroke-width="1"/>
+<text x="580" y="424" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">pin 3 · WS</text>
+<rect x="586" y="446" width="8" height="8" rx="1" fill="#2ca02c" stroke="#2ca02c" stroke-width="1"/>
+<text x="580" y="454" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">pin 5 · data in</text>
+<polyline points="590,300 1250,300" fill="none" stroke="#d62728" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,330 1250,330" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,450 1250,450" fill="none" stroke="#2ca02c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,360 625,360" fill="none" stroke="#ff7f0e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="625,360 643.0,360.0 647.5,367.0 656.5,353.0 665.5,367.0 674.5,353.0 683.5,367.0 692.5,353.0 697.0,360.0 715,360" fill="none" stroke="#ff7f0e" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="715,360 1250,360" fill="none" stroke="#ff7f0e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,420 625,420" fill="none" stroke="#1f77b4" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="625,420 643.0,420.0 647.5,427.0 656.5,413.0 665.5,427.0 674.5,413.0 683.5,427.0 692.5,413.0 697.0,420.0 715,420" fill="none" stroke="#1f77b4" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="715,420 1250,420" fill="none" stroke="#1f77b4" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="670" y="286" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">33 Ω on BCLK and WS: fit only if needed</text>
+<circle cx="760" cy="330" r="4.5" fill="#222222" stroke="#222222" stroke-width="1"/>
+<polyline points="760,330 760,390 1250,390" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="830" cy="450" r="4.5" fill="#2ca02c" stroke="#2ca02c" stroke-width="1"/>
+<polyline points="830,450 830.0,460.5 837.0,464.5833333333333 823.0,472.75 837.0,480.9166666666667 823.0,489.0833333333333 837.0,497.25 823.0,505.4166666666667 830.0,509.5 830,520" fill="none" stroke="#2ca02c" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="815.0" y="489.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">100 kΩ</text>
+<polyline points="819,520 841,520" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="823,525 837,525" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="827,530 833,530" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="872" y="285" width="16" height="180" rx="3" fill="#bbb" stroke="#777" stroke-width="1.5"/>
+<text x="880" y="486" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#111">strain relief</text>
+<text x="940" y="280" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#111">mic cable</text>
+<text x="1130" y="120" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="middle" font-weight="bold" fill="#111">Glasses mount (left temple)</text>
+<rect x="1030" y="160" width="210" height="92" rx="6" fill="#f4e6f6" stroke="#333" stroke-width="1.5"/>
+<text x="1135.0" y="181" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="middle" font-weight="bold" fill="#111">FRONT mic</text>
+<text x="1135.0" y="199.0" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#444">SEL strapped to GND here</text>
+<rect x="1041.0" y="248" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1045.0" y="242" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">3V</text>
+<rect x="1077.0" y="248" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1081.0" y="242" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">GND</text>
+<rect x="1113.0" y="248" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1117.0" y="242" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">BCLK</text>
+<rect x="1149.0" y="248" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1153.0" y="242" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">LRCL</text>
+<rect x="1185.0" y="248" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1189.0" y="242" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">DOUT</text>
+<rect x="1221.0" y="248" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1225.0" y="242" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">SEL</text>
+<rect x="1030" y="540" width="210" height="92" rx="6" fill="#f4e6f6" stroke="#333" stroke-width="1.5"/>
+<text x="1135.0" y="602" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="middle" font-weight="bold" fill="#111">REAR mic</text>
+<text x="1135.0" y="620" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#444">SEL strapped to 3.3V here</text>
+<rect x="1041.0" y="536" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1045.0" y="559" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">3V</text>
+<rect x="1077.0" y="536" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1081.0" y="559" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">GND</text>
+<rect x="1113.0" y="536" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1117.0" y="559" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">BCLK</text>
+<rect x="1149.0" y="536" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1153.0" y="559" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">LRCL</text>
+<rect x="1185.0" y="536" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1189.0" y="559" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">DOUT</text>
+<rect x="1221.0" y="536" width="8" height="8" rx="1" fill="#555" stroke="#555" stroke-width="1"/>
+<text x="1225.0" y="559" font-family="Helvetica, Arial, sans-serif" font-size="10" text-anchor="middle" font-weight="normal" fill="#111">SEL</text>
+<polyline points="1045.0,252 1045.0,300" fill="none" stroke="#d62728" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1045.0" cy="300" r="4.5" fill="#d62728" stroke="#d62728" stroke-width="1"/>
+<polyline points="1045.0,540 1045.0,300" fill="none" stroke="#d62728" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1045.0" cy="300" r="4.5" fill="#d62728" stroke="#d62728" stroke-width="1"/>
+<polyline points="1081.0,252 1081.0,330" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1081.0" cy="330" r="4.5" fill="#222222" stroke="#222222" stroke-width="1"/>
+<polyline points="1081.0,540 1081.0,330" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1081.0" cy="330" r="4.5" fill="#222222" stroke="#222222" stroke-width="1"/>
+<polyline points="1117.0,252 1117.0,360" fill="none" stroke="#ff7f0e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1117.0" cy="360" r="4.5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="1"/>
+<polyline points="1117.0,540 1117.0,360" fill="none" stroke="#ff7f0e" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1117.0" cy="360" r="4.5" fill="#ff7f0e" stroke="#ff7f0e" stroke-width="1"/>
+<polyline points="1153.0,252 1153.0,420" fill="none" stroke="#1f77b4" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1153.0" cy="420" r="4.5" fill="#1f77b4" stroke="#1f77b4" stroke-width="1"/>
+<polyline points="1153.0,540 1153.0,420" fill="none" stroke="#1f77b4" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1153.0" cy="420" r="4.5" fill="#1f77b4" stroke="#1f77b4" stroke-width="1"/>
+<polyline points="1189.0,252 1189.0,450" fill="none" stroke="#2ca02c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1189.0" cy="450" r="4.5" fill="#2ca02c" stroke="#2ca02c" stroke-width="1"/>
+<polyline points="1189.0,540 1189.0,450" fill="none" stroke="#2ca02c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1189.0" cy="450" r="4.5" fill="#2ca02c" stroke="#2ca02c" stroke-width="1"/>
+<polyline points="1225.0,252 1225.0,330" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1225.0" cy="330" r="4.5" fill="#222222" stroke="#222222" stroke-width="1"/>
+<polyline points="1225.0,540 1225.0,300" fill="none" stroke="#d62728" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1225.0" cy="300" r="4.5" fill="#d62728" stroke="#d62728" stroke-width="1"/>
+<circle cx="1250" cy="330" r="4.5" fill="#222222" stroke="#222222" stroke-width="1"/>
+<circle cx="1250" cy="390" r="4.5" fill="#222222" stroke="#222222" stroke-width="1"/>
+<polyline points="1250,330 1250,390" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="586" y="636" width="8" height="8" rx="1" fill="#9467bd" stroke="#9467bd" stroke-width="1"/>
+<text x="580" y="644" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">pin 24 · A10</text>
+<polyline points="690,490 690,510" fill="none" stroke="#d62728" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="690,490 698,481 736.2,481 736.2,499 698,499" fill="#fff" stroke="#d62728" stroke-width="1.8"/>
+<text x="702" y="494" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="bold" fill="#d62728">3.3V</text>
+<polyline points="690,510 690.0,519.0 697.0,522.5 683.0,529.5 697.0,536.5 683.0,543.5 697.0,550.5 683.0,557.5 690.0,561.0 690,570" fill="none" stroke="#d62728" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="705.0" y="544.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">1 kΩ top-leg resistor</text>
+<polyline points="690,570 690.0,608.0 697.0,612.5 683.0,621.5 697.0,630.5 683.0,639.5 697.0,648.5 683.0,657.5 690.0,662.0 690,700" fill="none" stroke="#333" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="677" y="578" width="26" height="114" rx="2" fill="none" stroke="#333" stroke-width="1.2"/>
+<text x="712" y="629.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">10 kΩ linear slide pot</text>
+<text x="712" y="645.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#555">(Adafruit 4271)</text>
+<text x="712" y="584" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">top = loudest step</text>
+<text x="712" y="696" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="bold" fill="#555">bottom = MUTE</text>
+<polyline points="690,700 690,720" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="679,720 701,720" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="683,725 697,725" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="687,730 693,730" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,640 674,640" fill="none" stroke="#9467bd" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<circle cx="640" cy="640" r="4.5" fill="#9467bd" stroke="#9467bd" stroke-width="1"/>
+<polyline points="640,640 640.0,658.0 647.0,662.5 633.0,671.5 647.0,680.5 633.0,689.5 647.0,698.5 633.0,707.5 640.0,712.0 640,730" fill="none" stroke="#9467bd" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="625.0" y="689.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#111">1 MΩ wiper pull-down</text>
+<polyline points="629,730 651,730" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="633,735 647,735" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="637,740 643,740" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="712" y="722" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">panel-mounted, reachable</text>
+<rect x="586" y="766" width="8" height="8" rx="1" fill="#e7298a" stroke="#e7298a" stroke-width="1"/>
+<text x="580" y="774" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">jack · HP_R</text>
+<rect x="586" y="796" width="8" height="8" rx="1" fill="#8c564b" stroke="#8c564b" stroke-width="1"/>
+<text x="580" y="804" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">jack · HP_VGND</text>
+<polyline points="590,770 640,770" fill="none" stroke="#e7298a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="590,800 640,800" fill="none" stroke="#8c564b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="640" y="750" width="200" height="70" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="740.0" y="771" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">L-pad</text>
+<text x="740.0" y="789.0" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#444">secured inside; re-measured</text>
+<polyline points="840,770 1010,770" fill="none" stroke="#e7298a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="840,800 1010,800" fill="none" stroke="#8c564b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="872" y="758" width="16" height="54" rx="3" fill="#bbb" stroke="#777" stroke-width="1.5"/>
+<rect x="1010" y="740" width="100" height="90" rx="6" fill="#f0f0f0" stroke="#333" stroke-width="1.5"/>
+<text x="1060.0" y="761" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">socket</text>
+<text x="1060.0" y="818.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">end</text>
+<rect x="1130" y="740" width="140" height="90" rx="6" fill="#fdf6e3" stroke="#333" stroke-width="1.5"/>
+<text x="1200.0" y="761" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Right EarPod</text>
+<text x="1200.0" y="779.0" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#444">unplug here =</text>
+<text x="1200.0" y="793.85" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#444">output disconnect</text>
+<rect x="40" y="380" width="240" height="232" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.5"/>
+<text x="52" y="400" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">Legend</text>
+<polyline points="52,420 82,420" fill="none" stroke="#d62728" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="424" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">3.3 V</text>
+<polyline points="52,442 82,442" fill="none" stroke="#222222" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="446" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">GND (two conductors)</text>
+<polyline points="52,464 82,464" fill="none" stroke="#ff7f0e" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="468" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">BCLK</text>
+<polyline points="52,486 82,486" fill="none" stroke="#1f77b4" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="490" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">WS</text>
+<polyline points="52,508 82,508" fill="none" stroke="#2ca02c" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="512" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">DATA</text>
+<polyline points="52,530 82,530" fill="none" stroke="#9467bd" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="534" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">slider wiper</text>
+<polyline points="52,552 82,552" fill="none" stroke="#e7298a" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="556" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">right audio</text>
+<polyline points="52,574 82,574" fill="none" stroke="#8c564b" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="578" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">HP_VGND return</text>
+<polyline points="52,596 82,596" fill="none" stroke="#7f7f7f" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="600" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">USB</text>
+<rect x="40" y="900" width="600" height="201.25" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="52" y="922" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Build it</text>
+<text x="52" y="946.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">1. Stack Teensy #2 on adaptor #2 exactly as in W0. Leave the Phase 1 bench rig</text>
+<text x="52" y="963.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    assembled.</text>
+<text x="52" y="980.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">2. Mic cable, 6 conductors in this order: 3.3V · GND · BCLK · GND · WS · DATA. The</text>
+<text x="52" y="997.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    extra GND sits beside BCLK and joins GND at both ends. SEL is strapped on each mic</text>
+<text x="52" y="1015.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    board, so it isn't in the cable.</text>
+<text x="52" y="1032.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">3. Start short. Add the 33 Ω series resistors at pins 4 and 3 only if the long cable</text>
+<text x="52" y="1049.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    shows a corrupt or missing channel.</text>
+<text x="52" y="1066.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">4. Build a new L-pad lead for this adaptor and these EarPods (W3), and fix it inside</text>
+<text x="52" y="1084.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    the pod so the earpiece always goes through it.</text>
+<rect x="660" y="900" width="600" height="115.0" rx="6" fill="#eef6ee" stroke="#5a9e5a" stroke-width="1.5"/>
+<text x="672" y="922" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#1e5e1e">Before the self-fit</text>
+<text x="672" y="946.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Flex the cable at its full wearable length while watching the W2 channel meters.</text>
+<text x="672" y="963.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Repeat the Phase 1 checks (W6–W9) on the assembled pod under battery power.</text>
+<text x="672" y="980.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Some power banks switch off at low current. If the pod dies after a few seconds, try</text>
+<text x="672" y="997.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    another bank.</text>
+</svg>

@@ -2,6 +2,8 @@
 
 The baseline is a continuous local route from a physical left microphone to a right transducer, with bounded gain, a final limiter and a reachable mute. Start with one frame. The independent Teensy bench build remains the reference for the stimuli, timing target, fault tests and eventual speech comparison. At parent revision `438c173` its firmware implements input metering. The limiter, output calibration and listening results are planned work on both tracks.
 
+Test-setup diagrams for sections 2 and 4 are in the [wiring guide](../docs/wiring/README.md#smart-glasses-track-stock-frames).
+
 ## 1. Pick the frame and establish a recovery path
 
 - **Halo.** Use upstream tag `0.8.33` as the first build. Save the factory application image for the actual board revision, record its version and checksum, then build the unmodified tag using the vendor's Zephyr west workspace. Record the manifest revisions and build options. On a bench unit, verify installation, version readback and restoration of a known-good application before changing audio drivers. MCUboot's test boot can revert on reboot if the image fails before confirmation. A build that confirms and then malfunctions needs the documented recovery procedure. [Firmware build guide](https://github.com/brilliantlabsAR/halo-firmware) · [Reference release](https://github.com/brilliantlabsAR/halo-firmware/releases/tag/0.8.33) · [Update and recovery guide](https://raw.githubusercontent.com/brilliantlabsAR/halo-firmware/0.8.33/applications/halo/FLASHING.md)

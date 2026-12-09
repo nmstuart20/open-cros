@@ -6,6 +6,8 @@ The glasses should make a talker on the deaf side easier to understand while lea
 
 **Start here.** The Phase 1 build hardware is ordered. The remaining planned purchase is the miniDSP EARS. While waiting for it, bring up one microphone, confirm its signal over USB serial, then verify the second microphone has its own channel. Leave the EarPods off-ear throughout bench testing.
 
+**Wiring.** The [wiring guide](docs/wiring/README.md) has a diagram and checklist for the hardware at each step.
+
 ## Roadmap and budget
 
 | Phase | What to build | Evidence to move on | Time | Estimated cost (USD) |

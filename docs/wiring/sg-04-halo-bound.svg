@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="720" viewBox="0 0 1060 720">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1060" height="720" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Smart glasses · S4 — Bounding Halo's bone-conduction output alone</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Left: loudness match by ear (steps 1–2). Right: electrical linearity, off-head (steps 3 and 5).</text>
+<text x="260" y="110" font-family="Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#111">Steps 1–2: loudness match (worn)</text>
+<circle cx="260" cy="260" r="62" fill="#f2d9c9" stroke="#333" stroke-width="1.5"/>
+<polygon points="248,200 260,178 272,200" fill="#f2d9c9" stroke="#333" stroke-width="1.5"/>
+<rect x="180" y="220" width="12" height="90" rx="3" fill="#555" stroke="#333" stroke-width="1.5"/>
+<rect x="328" y="220" width="12" height="90" rx="3" fill="#555" stroke="#333" stroke-width="1.5"/>
+<text x="352" y="230" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">Halo, worn normally</text>
+<rect x="318" y="268" width="18" height="24" rx="7" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="352" y="286" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">right EarPod + L-pad</text>
+<text x="352" y="301" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">(Phase 1 rig, EARS-measured</text>
+<text x="352" y="316" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">at 60–65 dB SPL in step 1)</text>
+<rect x="70" y="400" width="380" height="90" rx="6" fill="#eeeeee" stroke="#333" stroke-width="1.5"/>
+<text x="260.0" y="421" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Computer</text>
+<text x="260.0" y="439.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">alternates: EarPod reference tone (Teensy)</text>
+<text x="260.0" y="454.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">↔ Halo right-slot tone (BLE), same frequency</text>
+<text x="830" y="110" font-family="Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#111">Steps 3 and 5: electrical linearity (off-head)</text>
+<rect x="600" y="170" width="220" height="160" rx="6" fill="#e3efe0" stroke="#333" stroke-width="1.5"/>
+<text x="710" y="195" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="bold" fill="#111">Halo board</text>
+<rect x="630" y="220" width="110" height="70" rx="6" fill="#fff" stroke="#333" stroke-width="1.5"/>
+<text x="685.0" y="241" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#111">class-D amp</text>
+<text x="685.0" y="259.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#444">(likely bridged)</text>
+<rect x="880" y="210" width="70" height="90" rx="6" fill="#fdf6e3" stroke="#333" stroke-width="1.5"/>
+<text x="915" y="320" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">right transducer</text>
+<polyline points="740,240 880,240" fill="none" stroke="#e7298a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="740,275 880,275" fill="none" stroke="#e7298a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 4"/>
+<circle cx="840" cy="240" r="4.5" fill="#e7298a" stroke="#e7298a" stroke-width="1"/>
+<circle cx="840" cy="275" r="4.5" fill="#e7298a" stroke="#e7298a" stroke-width="1"/>
+<polyline points="840,240 840,205 1000,205 1000,380" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="840,275 860,275 860,395 960,395" fill="none" stroke="#333" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="940" y="380" width="100" height="80" rx="8" fill="#ffe066" stroke="#333" stroke-width="1.5"/>
+<text x="990" y="415" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="bold" fill="#111">true-RMS</text>
+<text x="990" y="432" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">meter, AC V</text>
+<text x="990" y="449" font-family="Helvetica, Arial, sans-serif" font-size="10.5" text-anchor="middle" font-weight="normal" fill="#111">battery powered</text>
+<rect x="560" y="490" width="470" height="184.0" rx="6" fill="#fff1e6" stroke="#d9480f" stroke-width="1.5"/>
+<text x="572" y="512" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#b02a00">Never ground either speaker lead</text>
+<text x="572" y="536.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">A bridged class-D output has no ground side. Scope probe grounds</text>
+<text x="572" y="553.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">are tied together and to mains earth, so a ground clip on either</text>
+<text x="572" y="570.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">terminal can short the output through the scope, a second probe or</text>
+<text x="572" y="587.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">a USB charger. Use a battery-powered meter across the two</text>
+<text x="572" y="605.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">terminals, or two probe tips in A−B mode with the ground clip on</text>
+<text x="572" y="622.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">board ground only.</text>
+<text x="572" y="639.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">The meter also sees some switching residue. Step 3 needs only the</text>
+<text x="572" y="656.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">trend: a rise in step with digital level until the amp clips.</text>
+<rect x="40" y="530" width="480" height="149.5" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="52" y="552" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Notes</text>
+<text x="52" y="576.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Reaching the transducer means opening the frame. Do it only on a</text>
+<text x="52" y="593.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    unit you accept risking.</text>
+<text x="52" y="610.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Tones at 250, 500, 1k, 2k and 4 kHz. Three or more matches per</text>
+<text x="52" y="627.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    frequency, reseating Halo each time.</text>
+<text x="52" y="645.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Limiter target ≤80 dB SPL-equivalent at the most sensitive</text>
+<text x="52" y="662.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    frequency, and no louder than stock maximum (step 5).</text>
+</svg>

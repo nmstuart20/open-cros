@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1080" viewBox="0 0 1200 1080">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1200" height="1080" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 3 · G1 — Tethered glasses (mics and output on the frame, processor in the pod)</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Top view, wearer facing up. Wearer's left is on the left. The pod electronics are unchanged from Phase 2.</text>
+<ellipse cx="600" cy="470" rx="250" ry="290" fill="#fbf3ee" stroke="#c9a38c" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text x="600" y="470" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="middle" font-weight="normal" fill="#b08870">head</text>
+<rect x="330" y="160" width="540" height="14" rx="4" fill="#333" stroke="#333" stroke-width="1.5"/>
+<circle cx="340" cy="182" r="7" fill="#999" stroke="#333" stroke-width="1.5"/>
+<circle cx="860" cy="182" r="7" fill="#999" stroke="#333" stroke-width="1.5"/>
+<rect x="324" y="186" width="12" height="420" rx="3" fill="#555" stroke="#333" stroke-width="1.5"/>
+<rect x="864" y="186" width="12" height="420" rx="3" fill="#555" stroke="#333" stroke-width="1.5"/>
+<ellipse cx="318" cy="520" rx="16" ry="34" fill="#f2d9c9" stroke="#b08870" stroke-width="1.5"/>
+<ellipse cx="882" cy="520" rx="16" ry="34" fill="#f2d9c9" stroke="#b08870" stroke-width="1.5"/>
+<rect x="282" y="215" width="36" height="72" rx="3" fill="#f4e6f6" stroke="#333" stroke-width="1.5"/>
+<circle cx="300" cy="232" r="4" fill="#222" stroke="#333" stroke-width="1.5"/>
+<circle cx="300" cy="270" r="4" fill="#222" stroke="#333" stroke-width="1.5"/>
+<text x="272" y="236" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">FRONT port</text>
+<text x="272" y="274" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">REAR port</text>
+<text x="272" y="300" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#555">10–15 mm apart, record it</text>
+<polyline points="300,287 300,620 300,900 480,900" fill="none" stroke="#444" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="60" y="700.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">LEFT cable: 6 conductors</text>
+<text x="60" y="716.2" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">3.3V · GND · BCLK · GND ·</text>
+<text x="60" y="732.4" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">WS · DATA (as in N1).</text>
+<text x="60" y="748.6" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">SEL strapped on each mic</text>
+<text x="60" y="764.8" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">board.</text>
+<rect x="882" y="220" width="34" height="30" rx="3" fill="#cde" stroke="#333" stroke-width="1.5"/>
+<text x="928" y="232" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">reference electret (N3)</text>
+<text x="928" y="247" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">control only, not played</text>
+<rect x="906" y="498" width="30" height="44" rx="6" fill="#fdf6e3" stroke="#333" stroke-width="1.5"/>
+<text x="946" y="510" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">output transducer</text>
+<text x="946" y="525" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">EarPod, Knowles RAQ-33985</text>
+<text x="946" y="540" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">+ open dome, or frame speaker</text>
+<polyline points="900,250 900,900 720,900" fill="none" stroke="#444" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="912" y="400" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">cable runs along the temple,</text>
+<text x="912" y="415" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">past the transducer</text>
+<text x="940" y="700.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">RIGHT cable:</text>
+<text x="940" y="716.2" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">output pair: R (after L-pad)</text>
+<text x="940" y="732.4" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">+ HP_VGND return</text>
+<text x="940" y="748.6" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">reference: shielded pair</text>
+<text x="940" y="764.8" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">(centre → MIC, shield → GND)</text>
+<rect x="480" y="850" width="240" height="110" rx="6" fill="#e3efe0" stroke="#333" stroke-width="1.5"/>
+<text x="600.0" y="871" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Neck pod (N1)</text>
+<text x="600.0" y="889.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">I²S2 mic bus · slider</text>
+<text x="600.0" y="904.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">L-pad re-measured for the</text>
+<text x="600.0" y="920.05" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">selected output · MIC input</text>
+<rect x="40" y="965" width="1120" height="77.75" rx="6" fill="#eef6ee" stroke="#5a9e5a" stroke-width="1.5"/>
+<text x="52" y="987.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Keep the L-pad in the pod so the earpiece always includes it. Any wire that crosses a hinge (for example, parts on the front frame) needs a service loop. Check the</text>
+<text x="52" y="1004.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">mic channels while flexing, then again after 1,000 hinge cycles. Check feedback as a hand approaches each temple. Re-run the Phase 1 bench checks and the self-fit</text>
+<text x="52" y="1021.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">for the selected output.</text>
+</svg>

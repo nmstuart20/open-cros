@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="680" viewBox="0 0 1000 680">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1000" height="680" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 2 · N2 — Optional BLE presets and microSD logging</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Bluefruit LE UART Friend on Serial7 (pins 28/29, on the overhang). microSD uses the Teensy 4.1's own slot.</text>
+<rect x="40" y="110" width="290" height="380" rx="6" fill="#e3efe0" stroke="#333" stroke-width="1.5"/>
+<text x="185.0" y="131" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Teensy 4.1 + Rev D</text>
+<text x="185.0" y="431.425" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">microSD: use the Teensy 4.1's</text>
+<text x="185.0" y="446.95" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">built-in card slot (SDIO).</text>
+<text x="185.0" y="462.475" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">No wiring. Leave the adaptor's</text>
+<text x="185.0" y="478.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">SD socket empty.</text>
+<rect x="326" y="156" width="8" height="8" rx="1" fill="#d62728" stroke="#d62728" stroke-width="1"/>
+<text x="320" y="164" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">3.3V</text>
+<rect x="326" y="196" width="8" height="8" rx="1" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="320" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">GND</text>
+<rect x="326" y="276" width="8" height="8" rx="1" fill="#17becf" stroke="#17becf" stroke-width="1"/>
+<text x="320" y="284" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">pin 29 · TX7</text>
+<rect x="326" y="316" width="8" height="8" rx="1" fill="#17becf" stroke="#17becf" stroke-width="1"/>
+<text x="320" y="324" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">pin 28 · RX7</text>
+<rect x="640" y="110" width="300" height="380" rx="6" fill="#fdf6e3" stroke="#333" stroke-width="1.5"/>
+<text x="790.0" y="131" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Bluefruit LE UART Friend</text>
+<text x="790.0" y="462.475" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">mode switch → UART (data)</text>
+<text x="790.0" y="478.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">DFU, MOD: leave unconnected</text>
+<rect x="636" y="156" width="8" height="8" rx="1" fill="#d62728" stroke="#d62728" stroke-width="1"/>
+<text x="650" y="164" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">VIN</text>
+<rect x="636" y="196" width="8" height="8" rx="1" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="650" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">GND</text>
+<rect x="636" y="276" width="8" height="8" rx="1" fill="#17becf" stroke="#17becf" stroke-width="1"/>
+<text x="650" y="284" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">RXI</text>
+<rect x="636" y="316" width="8" height="8" rx="1" fill="#17becf" stroke="#17becf" stroke-width="1"/>
+<text x="650" y="324" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">TXO</text>
+<rect x="636" y="376" width="8" height="8" rx="1" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="650" y="384" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">CTS</text>
+<rect x="636" y="416" width="8" height="8" rx="1" fill="#999" stroke="#999" stroke-width="1"/>
+<text x="650" y="424" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">RTS (not connected)</text>
+<polyline points="330,160 640,160" fill="none" stroke="#d62728" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="330,200 640,200" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="330,280 640,280" fill="none" stroke="#17becf" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#arrow)"/>
+<polyline points="640,320 330,320" fill="none" stroke="#17becf" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 5" marker-end="url(#arrow)"/>
+<text x="485" y="272" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">Teensy TX → module RX</text>
+<text x="485" y="342" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">module TX → Teensy RX</text>
+<polyline points="640,380 580,380 580,400" fill="none" stroke="#222222" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="569,400 591,400" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="573,405 587,405" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="577,410 583,410" fill="none" stroke="#222222" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="570" y="430" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="end" font-weight="normal" fill="#555">CTS low = module may send</text>
+<rect x="40" y="530" width="440" height="97.75" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="52" y="552" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Why Serial7</text>
+<text x="52" y="576.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Serial2 (7/8) and Serial5 (20/21) collide with the audio</text>
+<text x="52" y="593.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">adaptor. Serial6 uses pin 24, the slider. Serial7 (28/29) is</text>
+<text x="52" y="610.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">free and reachable on the overhang.</text>
+<rect x="500" y="530" width="460" height="115.0" rx="6" fill="#eef6ee" stroke="#5a9e5a" stroke-width="1.5"/>
+<text x="512" y="552" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#1e5e1e">Rules that still apply</text>
+<text x="512" y="576.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• BLE and SD writes run in loop(), never in the audio update.</text>
+<text x="512" y="593.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• BLE selects bounded presets only. It never unmutes, and it</text>
+<text x="512" y="610.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    never raises the limiter ceiling.</text>
+<text x="512" y="627.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Repeat the one-hour soak with BLE and logging active.</text>
+</svg>

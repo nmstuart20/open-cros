@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="980" viewBox="0 0 1100 980">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1100" height="980" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 1 · W3 — Build the attenuated right-ear output lead (plan §2.4)</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Cut the stereo extension cable and put an L-pad in the right lead. The left driver stays disconnected.</text>
+<rect x="40" y="150" width="170" height="320" rx="6" fill="#dde7f3" stroke="#333" stroke-width="1.5"/>
+<text x="125.0" y="171" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Rev D</text>
+<text x="125.0" y="426.95" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">headphone jack ←</text>
+<text x="125.0" y="442.47499999999997" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">plug end of the</text>
+<text x="125.0" y="458.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">extension cable</text>
+<rect x="206" y="196" width="8" height="8" rx="1" fill="#a0a0a0" stroke="#a0a0a0" stroke-width="1"/>
+<text x="200" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">tip · HP_L</text>
+<rect x="206" y="286" width="8" height="8" rx="1" fill="#e7298a" stroke="#e7298a" stroke-width="1"/>
+<text x="200" y="294" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">ring · HP_R</text>
+<rect x="206" y="376" width="8" height="8" rx="1" fill="#8c564b" stroke="#8c564b" stroke-width="1"/>
+<text x="200" y="384" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">sleeve · HP_VGND</text>
+<polyline points="210,200 330,200" fill="none" stroke="#a0a0a0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="328" y="193" width="16" height="14" rx="3" fill="#444" stroke="#444" stroke-width="1"/>
+<text x="336" y="187" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#666" font-style="italic">insulate</text>
+<polyline points="210,290 450,290" fill="none" stroke="#e7298a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="450,290 483.0,290.0 487.5,297.0 496.5,283.0 505.5,297.0 514.5,283.0 523.5,297.0 532.5,283.0 537.0,290.0 570,290" fill="none" stroke="#e7298a" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="510.0" y="276.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">R_series 1 kΩ</text>
+<polyline points="570,290 800,290" fill="none" stroke="#e7298a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="600" cy="290" r="4.5" fill="#e7298a" stroke="#e7298a" stroke-width="1"/>
+<polyline points="600,290 600.0,308.0 607.0,312.5 593.0,321.5 607.0,330.5 593.0,339.5 607.0,348.5 593.0,357.5 600.0,362.0 600,380" fill="none" stroke="#333" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="615.0" y="339.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">R_shunt 10 Ω</text>
+<circle cx="600" cy="380" r="4.5" fill="#8c564b" stroke="#8c564b" stroke-width="1"/>
+<polyline points="210,380 800,380" fill="none" stroke="#8c564b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="690,200 800,200" fill="none" stroke="#a0a0a0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="674" y="193" width="16" height="14" rx="3" fill="#444" stroke="#444" stroke-width="1"/>
+<text x="682" y="187" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="middle" font-weight="normal" fill="#666" font-style="italic">insulate</text>
+<polyline points="292,160 308,470" fill="none" stroke="#999" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 4"/>
+<polyline points="304,160 320,470" fill="none" stroke="#999" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 4"/>
+<text x="306" y="490" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#666">cut here</text>
+<text x="560" y="450" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#555">keep the resistors and splices in heat-shrink,</text>
+<text x="560" y="466" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#555">secured to this lead (it stays paired with these EarPods)</text>
+<rect x="800" y="150" width="120" height="320" rx="6" fill="#f0f0f0" stroke="#333" stroke-width="1.5"/>
+<text x="860.0" y="171" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">socket end</text>
+<text x="860.0" y="442.475" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">of the</text>
+<text x="860.0" y="458.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">extension</text>
+<rect x="796" y="196" width="8" height="8" rx="1" fill="#a0a0a0" stroke="#a0a0a0" stroke-width="1"/>
+<text x="810" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">tip</text>
+<rect x="796" y="286" width="8" height="8" rx="1" fill="#e7298a" stroke="#e7298a" stroke-width="1"/>
+<text x="810" y="294" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">ring</text>
+<rect x="796" y="376" width="8" height="8" rx="1" fill="#8c564b" stroke="#8c564b" stroke-width="1"/>
+<text x="810" y="384" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">sleeve*</text>
+<rect x="950" y="150" width="120" height="320" rx="6" fill="#fdf6e3" stroke="#333" stroke-width="1.5"/>
+<text x="1010.0" y="171" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">EarPods</text>
+<text x="1010.0" y="426.95" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">3.5 mm TRRS,</text>
+<text x="1010.0" y="442.47499999999997" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">OFF-EAR on</text>
+<text x="1010.0" y="458.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">the bench</text>
+<text x="962" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">tip · L</text>
+<text x="962" y="294" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">ring 1 · R</text>
+<text x="962" y="384" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">ring 2 · return</text>
+<text x="962" y="359" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">sleeve · mic</text>
+<polyline points="920,200 950,200" fill="none" stroke="#a0a0a0" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="920,290 950,290" fill="none" stroke="#e7298a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="920,380 950,380" fill="none" stroke="#8c564b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<rect x="40" y="540" width="350" height="100" rx="6" fill="#fff" stroke="#bbb" stroke-width="1.5"/>
+<text x="52" y="560" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">Wires</text>
+<polyline points="52,580 82,580" fill="none" stroke="#e7298a" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="584" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">right signal (ring)</text>
+<polyline points="52,602 82,602" fill="none" stroke="#a0a0a0" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="606" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">left signal: insulate both ends</text>
+<polyline points="52,624 82,624" fill="none" stroke="#8c564b" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="92" y="628" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">HP_VGND return: NOT board ground</text>
+<rect x="40" y="665" width="370" height="132.25" rx="6" fill="#fff1e6" stroke="#d9480f" stroke-width="1.5"/>
+<text x="52" y="687" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#b02a00">Never connect HP_VGND to ground</text>
+<text x="52" y="711.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">The adaptor's headphone return is a driven virtual</text>
+<text x="52" y="728.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">ground (about half the supply). Don't connect it to</text>
+<text x="52" y="745.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Teensy GND, the breadboard GND rail, a grounded</text>
+<text x="52" y="762.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">scope clip or a USB audio interface input. Measure</text>
+<text x="52" y="780.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">this lead acoustically on EARS only.</text>
+<rect x="440" y="540" width="630" height="184.0" rx="6" fill="#eef6ee" stroke="#5a9e5a" stroke-width="1.5"/>
+<text x="452" y="562" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#1e5e1e">Meter first (no power, EarPods plugged into the socket end)</text>
+<text x="452" y="586.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">1. Find the three conductors on each half by continuity to the plug's tip, ring and sleeve.</text>
+<text x="452" y="603.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">2. On the socket half, the ring wire to the sleeve wire should read the right driver's DC</text>
+<text x="452" y="620.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    resistance (tens of ohms). Tip-to-sleeve reads the left driver.</text>
+<text x="452" y="637.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">3. *A TRS socket's sleeve spring can land on the EarPod mic contact instead of ring 2. If</text>
+<text x="452" y="655.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    ring-to-sleeve reads high or jumps when you twist the plug, use a TRRS extension or</text>
+<text x="452" y="672.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    TRRS breakout and take the return from ring 2.</text>
+<text x="452" y="689.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">4. After building: socket-half ring-to-sleeve ≈ R_shunt in parallel with the driver (a bit</text>
+<text x="452" y="706.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    under 10 Ω). Plug-half ring-to-sleeve ≈ R_series + that.</text>
+<rect x="440" y="810" width="630" height="97.75" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="452" y="832" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Resistor values</text>
+<text x="452" y="856.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">The plan fixes the values by measurement, not in advance. 1 kΩ series with a 10 Ω shunt</text>
+<text x="452" y="873.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">(about −40 dB) is a high-attenuation starting point. Adjust on EARS in W6 until the passive</text>
+<text x="452" y="890.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">cap is ≤90 dB SPL peak, then write the final values on the lead.</text>
+</svg>

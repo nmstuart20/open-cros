@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="700" viewBox="0 0 1060 700">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1060" height="700" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 1 · W8–W9 — Fault captures and the one-hour soak</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Use the complete rig (W5) on EARS (W6 layout). Each row is a physical action. Capture each event on EARS.</text>
+<rect x="40" y="110" width="980" height="34" rx="0" fill="#e9e9e9" stroke="#bbb" stroke-width="1.5"/>
+<text x="50" y="132" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">Event</text>
+<text x="220" y="132" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">What you physically do</text>
+<text x="690" y="132" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="bold" fill="#111">Pass if</text>
+<rect x="40" y="144" width="980" height="46" rx="0" fill="#fafafa" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="163" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Boot</text>
+<text x="220" y="163" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Plug in USB with the slider at the bottom</text>
+<text x="690" y="163" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">silent; stays muted</text>
+<rect x="40" y="190" width="980" height="46" rx="0" fill="#fff" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="209" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Boot, slider up</text>
+<text x="220" y="209" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Leave the slider up, then plug in USB</text>
+<text x="690" y="209" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">stays muted until pulled down and raised</text>
+<rect x="40" y="236" width="980" height="46" rx="0" fill="#fafafa" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="255" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Slider mute</text>
+<text x="220" y="255" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Pull the slider to the bottom while routing</text>
+<text x="690" y="255" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">prompt mute</text>
+<rect x="40" y="282" width="980" height="46" rx="0" fill="#fff" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="301" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Fast flick</text>
+<text x="220" y="301" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Slam the slider bottom → top</text>
+<text x="690" y="301" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">fades in, no jump</text>
+<rect x="40" y="328" width="980" height="46" rx="0" fill="#fafafa" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="347" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Open pot lead</text>
+<text x="220" y="347" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Unsolder or clip-break the wiper, then the top leg, then the ground leg</text>
+<text x="690" y="347" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">mute / fault, re-arm needed</text>
+<rect x="40" y="374" width="980" height="46" rx="0" fill="#fff" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="393" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Unplug / replug</text>
+<text x="220" y="393" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Pull the EarPod plug, reinsert it</text>
+<text x="690" y="393" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">no transient above the passive cap</text>
+<rect x="40" y="420" width="980" height="46" rx="0" fill="#fafafa" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="439" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Power loss</text>
+<text x="220" y="439" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Pull USB while routing, then replug</text>
+<text x="690" y="439" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">silent restart, muted</text>
+<rect x="40" y="466" width="980" height="46" rx="0" fill="#fff" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="485" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Bad settings</text>
+<text x="220" y="485" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Fixture command writes corrupt settings</text>
+<text x="690" y="485" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">boots muted with defaults</text>
+<rect x="40" y="512" width="980" height="46" rx="0" fill="#fafafa" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="531" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Forced hang</text>
+<text x="220" y="531" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Fixture trigger stalls loop(), then audio update, separately</text>
+<text x="690" y="531" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">buzz ends at watchdog reset, codec muted</text>
+<rect x="40" y="558" width="980" height="46" rx="0" fill="#fff" stroke="#ddd" stroke-width="1.5"/>
+<text x="50" y="577" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="bold" fill="#111">Soak (W9)</text>
+<text x="220" y="577" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Known non-repeating input at the front mic for 1 h on the exact</text>
+<text x="220" y="593" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">configuration</text>
+<text x="690" y="577" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">zero dropouts; log CPU and memory</text>
+<rect x="40" y="620" width="980" height="60.5" rx="6" fill="#fff1e6" stroke="#d9480f" stroke-width="1.5"/>
+<text x="52" y="642.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Keep the attenuated output lead within reach as the physical disconnect even if the firmware hangs. Open-lead tests are easiest with a small</text>
+<text x="52" y="659.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">inline connector or clip in each slider lead.</text>
+</svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="570" viewBox="0 0 1000 570">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1000" height="570" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Phase 2 stretch · N3 — Right-side electret reference mic</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Goes into the audio adaptor's mic input (SGTL5000, read on I²S1). Used for control only, never mixed into playback.</text>
+<rect x="40" y="120" width="280" height="260" rx="6" fill="#dde7f3" stroke="#333" stroke-width="1.5"/>
+<text x="180.0" y="141" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Rev D audio adaptor</text>
+<text x="180.0" y="352.475" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">firmware: AudioInputI2S</text>
+<text x="180.0" y="368.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">(I²S1) alongside I²S2</text>
+<rect x="316" y="196" width="8" height="8" rx="1" fill="#008080" stroke="#008080" stroke-width="1"/>
+<text x="310" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">MIC pad</text>
+<rect x="316" y="276" width="8" height="8" rx="1" fill="#222222" stroke="#222222" stroke-width="1"/>
+<text x="310" y="284" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="end" font-weight="normal" fill="#111">GND pad</text>
+<rect x="430" y="176" width="290" height="128" rx="40" fill="none" stroke="#888" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="575" y="330" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#555">shielded cable to the right side of the head</text>
+<polyline points="320,200 790,200" fill="none" stroke="#008080" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="320,280 790,280" fill="none" stroke="#777" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="575" y="192" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">centre conductor</text>
+<text x="575" y="272" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">shield = return</text>
+<circle cx="845" cy="240" r="52" fill="#ddd" stroke="#333" stroke-width="1.5"/>
+<circle cx="845" cy="240" r="34" fill="#bbb" stroke="#666" stroke-width="1.5"/>
+<rect x="789" y="196" width="8" height="8" rx="1" fill="#008080" stroke="#008080" stroke-width="1"/>
+<text x="803" y="204" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111"></text>
+<rect x="789" y="276" width="8" height="8" rx="1" fill="#777" stroke="#777" stroke-width="1"/>
+<text x="803" y="284" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111"></text>
+<text x="905" y="200" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">+ / output</text>
+<text x="905" y="286" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">− / case</text>
+<text x="845" y="320" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">electret capsule</text>
+<rect x="40" y="420" width="440" height="115.0" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="52" y="442" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Wire it</text>
+<text x="52" y="466.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">1. Identify the capsule's case terminal with the meter</text>
+<text x="52" y="483.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    (continuity to the metal can). That's the return.</text>
+<text x="52" y="500.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">2. Centre conductor → MIC pad. Shield → the adaptor GND pad.</text>
+<text x="52" y="517.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">3. Mount it on the right side, away from the EarPod.</text>
+<rect x="500" y="420" width="460" height="115.0" rx="6" fill="#eef6ee" stroke="#5a9e5a" stroke-width="1.5"/>
+<text x="512" y="442" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#1e5e1e">Check before use</text>
+<text x="512" y="466.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Confirm on the Rev D schematic that the board provides mic bias</text>
+<text x="512" y="483.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    on the MIC pad before adding any bias resistor.</text>
+<text x="512" y="500.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">• Calibrate both sides against the same source, then check timing</text>
+<text x="512" y="517.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    across restarts and long captures (plan, smart routing).</text>
+</svg>

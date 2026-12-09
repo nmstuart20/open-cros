@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="590" viewBox="0 0 1000 590">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#444"/></marker></defs>
+<rect x="0" y="0" width="1000" height="590" rx="0" fill="#ffffff" stroke="none" stroke-width="1.5"/>
+<text x="24" y="36" font-family="Helvetica, Arial, sans-serif" font-size="21" text-anchor="start" font-weight="bold" fill="#111">Smart glasses · S2.1 — Prove which channel is the left mic</text>
+<text x="24" y="60" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="normal" fill="#555">Stock frame on a stand, outputs muted. One small speaker, same distance and level, one port at a time.</text>
+<rect x="410.0" y="170" width="300" height="12" rx="4" fill="#333" stroke="#333" stroke-width="1.5"/>
+<rect x="404.0" y="182" width="10" height="230" rx="3" fill="#555" stroke="#333" stroke-width="1.5"/>
+<rect x="706.0" y="182" width="10" height="230" rx="3" fill="#555" stroke="#333" stroke-width="1.5"/>
+<text x="560" y="158" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="middle" font-weight="bold" fill="#111">glasses (top view), off-head</text>
+<circle cx="401.0" cy="210" r="6" fill="#fff" stroke="#d62728" stroke-width="2.5"/>
+<text x="425.0" y="214" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">port A?</text>
+<circle cx="401.0" cy="290" r="6" fill="#fff" stroke="#d62728" stroke-width="2.5"/>
+<text x="425.0" y="294" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="start" font-weight="normal" fill="#111">port B?</text>
+<polygon points="166,201 176,201 190,188 190,232 176,219 166,219" fill="#ddd" stroke="#333" stroke-width="1.5"/>
+<path d="M 199.0 195.6 Q 209.8 210 199.0 224.4" fill="none" stroke="#888" stroke-width="1.6"/>
+<path d="M 204.0 187.6 Q 220.8 210 204.0 232.4" fill="none" stroke="#888" stroke-width="1.6"/>
+<text x="180" y="252.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">small speaker</text>
+<text x="180" y="267.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">fixed distance d</text>
+<text x="180" y="283.05" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#111">(record it)</text>
+<polyline points="212,210 391.0,210" fill="none" stroke="#555555" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+<text x="320" y="200" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#111">d</text>
+<text x="425.0" y="330" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">left temple: find the ports on</text>
+<text x="425.0" y="345" font-family="Helvetica, Arial, sans-serif" font-size="11" text-anchor="start" font-weight="normal" fill="#555">your unit (positions vary)</text>
+<rect x="760" y="140" width="210" height="130" rx="6" fill="#eeeeee" stroke="#333" stroke-width="1.5"/>
+<text x="865.0" y="161" font-family="Helvetica, Arial, sans-serif" font-size="14.5" text-anchor="middle" font-weight="bold" fill="#111">Phone or computer</text>
+<text x="865.0" y="179.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">Halo: BLE PCM capture</text>
+<text x="865.0" y="194.525" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">16 kHz, 16-bit, 2-ch</text>
+<text x="865.0" y="210.05" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#444">AEC and voice filter OFF</text>
+<polyline points="719.0,220 760,220" fill="none" stroke="#4c6ef5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="3 5"/>
+<text x="740" y="240" font-family="Helvetica, Arial, sans-serif" font-size="11.5" text-anchor="middle" font-weight="normal" fill="#4c6ef5">BLE</text>
+<rect x="40" y="420" width="920" height="132.25" rx="6" fill="#f7f7f7" stroke="#bbbbbb" stroke-width="1.5"/>
+<text x="52" y="442" font-family="Helvetica, Arial, sans-serif" font-size="13.5" text-anchor="start" font-weight="bold" fill="#111">Runs (save each interleaved recording)</text>
+<text x="52" y="466.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">1. Speaker at port A, then port B. Same distance and level.</text>
+<text x="52" y="483.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">2. Repeat in reverse order, then again after a restart.</text>
+<text x="52" y="500.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">3. Save per-channel levels, waveforms and a labelled photo. Look for duplicate streams, automatic gain changes, zero-filled slots and</text>
+<text x="52" y="517.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">    channel swaps.</text>
+<text x="52" y="535.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">RV101 / Prism: same layout. Only the capture path changes (see the prototype plan).</text>
+</svg>
