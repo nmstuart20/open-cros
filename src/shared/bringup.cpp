@@ -32,6 +32,18 @@ constexpr int kPinBclk2 = 4;
 constexpr int kPinLrclk2 = 3;
 constexpr int kPinRxData2 = 5;
 
+// Pad drive for the two clock outputs (pins 3 and 4). The core's default
+// (DSE 6/7, 100 MHz speed, pad 0x10B0) gives fast edges that ring on
+// breadboard jumpers. A left-slot SPH0645 tolerated it, but a right-slot mic
+// lost its bit-count lock: its words landed 0, 1, 2 or ~28 bits late and
+// spilled into the next left word. The raw I2S probe (env i2sprobe) showed
+// DSE 1, 2 and 4 at the slowest speed all give clean, locked words in both
+// slots; 2 is the middle of that range. Re-check with the probe on any new
+// mic cable (W7 final lead, N1 pod cable).
+constexpr int kClockPadDriveStrength = 2;  // DSE, 1 (weakest) .. 7
+constexpr uint32_t kClockPadConfig =
+    IOMUXC_PAD_DSE(kClockPadDriveStrength) | IOMUXC_PAD_SPEED(0);
+
 constexpr uint32_t kMeterPeriodMs = 250;      // 4 lines per second
 constexpr uint32_t kStatusPeriodMs = 10000;   // status line every 10 s
 constexpr uint32_t kSettleMs = 500;           // ignore start-up missed blocks
@@ -71,8 +83,10 @@ void printBanner() {
                 "AudioMemory %d\n",
                 static_cast<unsigned long>(AUDIO_SAMPLE_RATE_EXACT + 0.5f),
                 AUDIO_BLOCK_SAMPLES, kAudioMemoryBlocks);
-  Serial.printf("pins BCLK %d | WS %d | DATA %d (100k pull-down to GND)\n",
-                kPinBclk2, kPinLrclk2, kPinRxData2);
+  Serial.printf("pins BCLK %d | WS %d | DATA %d (pull-down to GND) | clock "
+                "pad drive %d/7 slow (0x%05lX)\n",
+                kPinBclk2, kPinLrclk2, kPinRxData2, kClockPadDriveStrength,
+                static_cast<unsigned long>(CORE_PIN4_PADCONFIG));
   Serial.println("slots front = left (SEL->GND) | rear = right (SEL->3.3V)");
   Serial.println("output headphone/codec NOT instantiated in this build");
 #ifdef CROS_FIXTURE_BUILD
@@ -102,6 +116,10 @@ namespace bringup {
 void setup() {
   // Do not wait for the serial port: the sketch must run without a host.
   Serial.begin(115200);
+  // AudioInputI2S2's constructor has already muxed pins 3 and 4 to SAI2;
+  // only their pad drive changes here.
+  CORE_PIN3_PADCONFIG = kClockPadConfig;
+  CORE_PIN4_PADCONFIG = kClockPadConfig;
   AudioMemory(kAudioMemoryBlocks);
   const uint32_t now = millis();
   g_audio_start_ms = now;
