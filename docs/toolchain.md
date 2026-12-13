@@ -30,8 +30,8 @@ there's no need to switch to arduino-cli:
 
 Things to watch:
 
-- No watchdog library is bundled. Prompt 2 should program the i.MX RT1062
-  watchdog registers directly.
+- No watchdog library is bundled. Prompt 2 programs the i.MX RT1062
+  RTWDOG registers directly (`src/shared/watchdog.cpp`).
 - The USB audio code buffers in whole `AUDIO_BLOCK_SAMPLES` blocks. Check the
   Prompt 5 diagnostic at 128 samples first. Treat small-block USB audio as
   unverified until it's tested.

@@ -9,9 +9,9 @@
 
 namespace cros {
 
-// Both ICS-43434 breakouts share BCLK, WS and DATA on I2S2. SEL picks the
-// slot each mic drives: SEL to GND -> left slot -> channel 0, SEL to 3.3 V
-// -> right slot -> channel 1.
+// Both mic breakouts (SPH0645 on the bench) share BCLK, WS and DATA on
+// I2S2. SEL picks the slot each mic drives: SEL to GND -> left slot ->
+// channel 0, SEL to 3.3 V -> right slot -> channel 1.
 enum class MicSlot : uint8_t {
   kFront = 0,  // left slot, SEL -> GND
   kRear = 1,   // right slot, SEL -> 3.3 V

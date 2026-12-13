@@ -20,7 +20,7 @@ A dot marks a joint. Lines that cross without a dot are not connected. Use the s
 **Choices this guide makes that the plan leaves open.** Confirm or change these before you build:
 
 - **Mounting: two options for W0.** You can put the Teensy and the adaptor **side by side on a breadboard** with 9 jumpers between them ([p1-00b](p1-00b-breadboard.svg)). That's the easiest for bring-up, and nothing is soldered to the Teensy. Or you can **stack** the Teensy on the adaptor's sockets ([p1-00](p1-00-stack.svg)). That gives cleaner clocks, but pins 3–5 get buried and need short soldered leads. Start on the breadboard. If hiss or dropouts show up in W7–W9, suspect the jumpers and move to the stack. The Phase 2 pod is stacked either way.
-- **Slider on pin 24 (A10).** This pin is free of the audio adaptor, I²S2 and SD pins. Prompt 2 has not been implemented yet, so its firmware must read the slider on this pin.
+- **Slider on pin 24 (A10).** This pin is free of the audio adaptor, I²S2 and SD pins. The Prompt 2 firmware reads the slider here.
 - **Starting L-pad values: 1 kΩ series and 10 Ω shunt (about −40 dB).** These are a starting point only. The plan sets the final values by EARS measurement.
 - **Slider resistors: 1 kΩ in the top leg and 1 MΩ wiper pull-down.** Normal travel is then 0–3.0 V, and any open lead reads as mute or as a fault.
 - **BLE on Serial7 (pins 28/29).**
@@ -82,7 +82,7 @@ Pick one option.
 
 ### W3: Attenuated right-ear output lead
 
-**Parts:** 3.5 mm stereo extension cable, EarPods, two resistors (1 kΩ and 10 Ω to start), heat-shrink and a multimeter. You can build this lead before Prompt 2 exists. Plug it into the adaptor only once firmware that keeps the codec muted is running. Keep the EarPods off-ear throughout bench work.
+**Parts:** 3.5 mm stereo extension cable, EarPods, two resistors (1 kΩ and 10 Ω to start), heat-shrink and a multimeter. You can build this lead before Prompt 2 exists. Plug it into the adaptor only once the Prompt 2 firmware (which keeps the codec muted until a calibrated, deliberate unmute) is running. Keep the EarPods off-ear throughout bench work.
 
 ![W3](p1-03-output-lead.svg)
 

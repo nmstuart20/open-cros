@@ -1,8 +1,9 @@
-// Wearable firmware target. Prompt 1: input-only bring-up meters.
-// Prompt 2 adds the fixed-gain route, limiter and mute controls here.
+// Wearable firmware target: the Phase 1 route with slider control.
+// Reads the calibration record but can never write it, and serial can only
+// mute.
 #include <Arduino.h>
 
-#include "../shared/bringup.h"
+#include "../shared/app.h"
 
-void setup() { bringup::setup(); }
-void loop() { bringup::loop(); }
+void setup() { app::setup(); }
+void loop() { app::loop(); }
