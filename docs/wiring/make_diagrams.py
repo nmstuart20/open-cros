@@ -26,9 +26,14 @@ def diagram(fn):
 # Shared drawing pieces
 # ---------------------------------------------------------------------------
 
+# Pin order along the Adafruit SPH0645LM4H breakout's edge, as printed on
+# its silkscreen. (The ICS-43434 breakout puts LRCL before DOUT.)
+MIC_PINS = ["3V", "GND", "BCLK", "DOUT", "LRCL", "SEL"]
+
+
 def mic_board(s, x, y, label, sub, dash=None, pins_on="bottom", w=200):
-    """ICS-43434 breakout with 6 pins on the bottom (or top) edge.
-    Returns {pin_name: (x, y)}."""
+    """Adafruit SPH0645LM4H breakout with 6 pins on the bottom (or top)
+    edge, in silkscreen order. Returns {pin_name: (x, y)}."""
     h = 92
     if pins_on == "bottom":
         s.box(x, y, w, h, label, F_MIC if not dash else "#f6f6f6", sub=sub,
@@ -39,7 +44,7 @@ def mic_board(s, x, y, label, sub, dash=None, pins_on="bottom", w=200):
                weight="bold")
         s.text(x + w / 2, y + h - 12, sub, size=11, anchor="middle",
                color="#444")
-    names = ["3V", "GND", "BCLK", "LRCL", "DOUT", "SEL"]
+    names = MIC_PINS
     step = (w - 30) / 5
     out = {}
     for i, n in enumerate(names):
@@ -290,7 +295,7 @@ def p1_00b_breadboard():
                    weight="bold" if lbl in used_a else "normal")
 
     # Mics: pins in row f, boards over the channel
-    names = ["3V", "GND", "BCLK", "LRCL", "DOUT", "SEL"]
+    names = MIC_PINS
     for m0, lab in ((47, "FRONT (W1)"), (55, "REAR (W2)")):
         s.rect(bb_col(m0) - 12, R["d"] + 4, 5 * BB_P + 24, R["f"] - R["d"] + 8,
                fill=F_MIC, stroke="#333", rx=4, opacity=0.95)
@@ -331,11 +336,11 @@ def p1_00b_breadboard():
         ("W0", ("j", 17), ("B+", 17), V33, 0, "Teensy 3.3V", "+ rail", ""),
         ("W0", ("j", 29), ("B-", 29), GND, 0, "adaptor GND", "− rail",
          "second ground"),
-        ("W1", ("i", 7), ("g", F + 3), WS, -205, "Teensy 3",
+        ("W1", ("i", 7), ("g", F + 4), WS, -225, "Teensy 3",
          "front LRCL", "≈10 cm; run the three together"),
         ("W1", ("i", 8), ("g", F + 2), BCLK, -185, "Teensy 4",
          "front BCLK", ""),
-        ("W1", ("i", 9), ("g", F + 4), DATA, -225, "Teensy 5",
+        ("W1", ("i", 9), ("g", F + 3), DATA, -205, "Teensy 5",
          "front DOUT", ""),
         ("W1", ("j", F), ("B+", F), V33, 0, "front 3V", "+ rail", ""),
         ("W1", ("j", F + 1), ("B-", F + 1), GND, 0, "front GND", "− rail",
@@ -344,10 +349,10 @@ def p1_00b_breadboard():
          "front = left slot"),
         ("W2", ("h", F + 2), ("h", Rr + 2), BCLK, -30, "front BCLK",
          "rear BCLK", "short hops from the front mic"),
-        ("W2", ("i", F + 3), ("i", Rr + 3), WS, -42, "front LRCL",
-         "rear LRCL", ""),
-        ("W2", ("j", F + 4), ("j", Rr + 4), DATA, -54, "front DOUT",
+        ("W2", ("j", F + 3), ("j", Rr + 3), DATA, -42, "front DOUT",
          "rear DOUT", ""),
+        ("W2", ("i", F + 4), ("i", Rr + 4), WS, -54, "front LRCL",
+         "rear LRCL", ""),
         ("W2", ("j", Rr), ("B+", Rr), V33, 0, "rear 3V", "+ rail", ""),
         ("W2", ("j", Rr + 1), ("B-", Rr + 1), GND, 0, "rear GND", "− rail",
          ""),
@@ -386,9 +391,10 @@ def p1_00b_breadboard():
     ny = y0 + 30 + len(table) * 24 + 20
     s.note(40, ny, 590, None, [
         "Hole names assume the Teensy's USB end at column 3, with its pins "
-        "in rows d and h. Mic pin "
-        "order varies between breakouts: follow the silkscreen names, not "
-        "the positions drawn here. Adaptor VIN: leave unconnected.",
+        "in rows d and h. Mics are drawn as the Adafruit SPH0645 "
+        "breakout (3V, GND, BCLK, DOUT, LRCL, SEL). Other breakouts order "
+        "them differently: follow the silkscreen names. Adaptor VIN: leave "
+        "unconnected.",
     ], kind="warn")
     s.note(650, ny, 610, None, [
         "Solder 14-pin male headers on the adaptor (long ends down). Check "
@@ -421,13 +427,13 @@ def mic_bus(s, rear, x_end=900, tx=40, ty=250, by0=330):
     s.text(pdx + 15, ys["DOUT"] + 70, "(skip if the breakout already has one)",
            size=11, color="#555")
 
-    f = mic_board(s, 440, 130, "FRONT mic · ICS-43434",
+    f = mic_board(s, 440, 130, "FRONT mic · SPH0645",
                   "SEL → GND = left slot (ch 0)")
     for k in ys:
         bus_drop(s, f[k], ys[k], cols[k])
     bus_drop(s, f["SEL"], ys["GND"], GND)
     if rear:
-        r = mic_board(s, 690, 130, "REAR mic · ICS-43434",
+        r = mic_board(s, 690, 130, "REAR mic · SPH0645",
                       "SEL → 3.3V = right slot (ch 1)")
         for k in ys:
             bus_drop(s, r[k], ys[k], cols[k])
@@ -442,7 +448,7 @@ def mic_bus(s, rear, x_end=900, tx=40, ty=250, by0=330):
 def p1_01_front_mic():
     s = Svg("p1-01-front-mic", 1000, 850,
             "Phase 1 · W1 — Front mic only (plan §2.2, Prompt 1 firmware)",
-            "One ICS-43434 on the I²S2 bus. Wire with USB unplugged. "
+            "One SPH0645 on the I²S2 bus. Wire with USB unplugged. "
             "EarPods stay disconnected.")
     mic_bus(s, rear=False, x_end=640)
     s.legend(640, 560, LEG_BUS, cols=1, colw=310)

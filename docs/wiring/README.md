@@ -70,13 +70,13 @@ Pick one option.
 
 ### W1: Front mic only
 
-**Parts:** one ICS-43434 breakout, breadboard, jumpers and a 100 kΩ resistor. Flash the Prompt 1 firmware (`pio run -e normal -t upload`). The EarPods stay unplugged.
+**Parts:** one SPH0645LM4H breakout (Adafruit), breadboard, jumpers and a 100 kΩ resistor. The diagrams draw its silkscreen order: 3V, GND, BCLK, DOUT, LRCL, SEL. The ICS-43434 breakout puts LRCL before DOUT, so with any other board wire by the printed names. Flash the Prompt 1 firmware (`pio run -e normal -t upload`). The EarPods stay unplugged.
 
 ![W1](p1-01-front-mic.svg)
 
 ### W2: Add the rear mic
 
-**Parts:** a second ICS-43434. Power off before you add it.
+**Parts:** a second SPH0645LM4H. Power off before you add it.
 
 ![W2](p1-02-rear-mic.svg)
 

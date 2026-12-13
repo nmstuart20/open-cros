@@ -1091,9 +1091,9 @@
 <circle cx="944" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
 <text x="947" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 947 409)">BCLK</text>
 <circle cx="962" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
-<text x="965" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 965 409)">LRCL</text>
+<text x="965" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 965 409)">DOUT</text>
 <circle cx="980" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
-<text x="983" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 983 409)">DOUT</text>
+<text x="983" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 983 409)">LRCL</text>
 <circle cx="998" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
 <text x="1001" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1001 409)">SEL</text>
 <rect x="1040" y="351" width="114" height="80" rx="4" fill="#f4e6f6" stroke="#333" stroke-width="1.5" fill-opacity="0.95"/>
@@ -1105,9 +1105,9 @@
 <circle cx="1088" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
 <text x="1091" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1091 409)">BCLK</text>
 <circle cx="1106" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
-<text x="1109" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1109 409)">LRCL</text>
+<text x="1109" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1109 409)">DOUT</text>
 <circle cx="1124" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
-<text x="1127" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1127 409)">DOUT</text>
+<text x="1127" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1127 409)">LRCL</text>
 <circle cx="1142" cy="419" r="5" fill="#e8d27a" stroke="#8a7a2a" stroke-width="1.2"/>
 <text x="1145" y="409" font-family="Helvetica, Arial, sans-serif" font-size="8.5" text-anchor="start" font-weight="normal" fill="#111" transform="rotate(-90 1145 409)">SEL</text>
 <path d="M 134 293 C 134 233, 602 233, 602 293" fill="none" stroke="#222222" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
@@ -1146,15 +1146,15 @@
 <path d="M 584 491 C 584 491, 584 531, 584 531" fill="none" stroke="#222222" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="584" cy="491" r="4" fill="#222222" stroke="#222" stroke-width="1"/>
 <circle cx="584" cy="531" r="4" fill="#222222" stroke="#222" stroke-width="1"/>
-<path d="M 188 473 C 188 678, 962 642, 962 437" fill="none" stroke="#1f77b4" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
+<path d="M 188 473 C 188 698, 980 662, 980 437" fill="none" stroke="#1f77b4" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="188" cy="473" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
-<circle cx="962" cy="437" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
+<circle cx="980" cy="437" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
 <path d="M 206 473 C 206 658, 944 622, 944 437" fill="none" stroke="#ff7f0e" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="206" cy="473" r="4" fill="#ff7f0e" stroke="#222" stroke-width="1"/>
 <circle cx="944" cy="437" r="4" fill="#ff7f0e" stroke="#222" stroke-width="1"/>
-<path d="M 224 473 C 224 698, 980 662, 980 437" fill="none" stroke="#2ca02c" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
+<path d="M 224 473 C 224 678, 962 642, 962 437" fill="none" stroke="#2ca02c" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="224" cy="473" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
-<circle cx="980" cy="437" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
+<circle cx="962" cy="437" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
 <path d="M 908 491 C 908 491, 908 549, 908 549" fill="none" stroke="#d62728" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="908" cy="491" r="4" fill="#d62728" stroke="#222" stroke-width="1"/>
 <circle cx="908" cy="549" r="4" fill="#d62728" stroke="#222" stroke-width="1"/>
@@ -1167,12 +1167,12 @@
 <path d="M 944 455 C 944 485, 1088 485, 1088 455" fill="none" stroke="#ff7f0e" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="944" cy="455" r="4" fill="#ff7f0e" stroke="#222" stroke-width="1"/>
 <circle cx="1088" cy="455" r="4" fill="#ff7f0e" stroke="#222" stroke-width="1"/>
-<path d="M 962 473 C 962 515, 1106 515, 1106 473" fill="none" stroke="#1f77b4" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
-<circle cx="962" cy="473" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
-<circle cx="1106" cy="473" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
-<path d="M 980 491 C 980 545, 1124 545, 1124 491" fill="none" stroke="#2ca02c" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
-<circle cx="980" cy="491" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
-<circle cx="1124" cy="491" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
+<path d="M 962 491 C 962 533, 1106 533, 1106 491" fill="none" stroke="#2ca02c" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
+<circle cx="962" cy="491" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
+<circle cx="1106" cy="491" r="4" fill="#2ca02c" stroke="#222" stroke-width="1"/>
+<path d="M 980 473 C 980 527, 1124 527, 1124 473" fill="none" stroke="#1f77b4" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
+<circle cx="980" cy="473" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
+<circle cx="1124" cy="473" r="4" fill="#1f77b4" stroke="#222" stroke-width="1"/>
 <path d="M 1052 491 C 1052 491, 1052 549, 1052 549" fill="none" stroke="#d62728" stroke-width="3.4" stroke-linecap="round" stroke-opacity="0.92"/>
 <circle cx="1052" cy="491" r="4" fill="#d62728" stroke="#222" stroke-width="1"/>
 <circle cx="1052" cy="549" r="4" fill="#d62728" stroke="#222" stroke-width="1"/>
@@ -1276,7 +1276,7 @@
 <rect x="40" y="983" width="1220" height="24" rx="0" fill="#fafafa" stroke="#e2e2e2" stroke-width="1.5"/>
 <text x="50" y="1000" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">W1</text>
 <text x="110" y="1000" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">Teensy 3 (i7)</text>
-<text x="410" y="1000" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front LRCL (g50)</text>
+<text x="410" y="1000" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front LRCL (g51)</text>
 <text x="710" y="1000" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
 <text x="770" y="1000" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">≈10 cm; run the three together</text>
 <polyline points="712,995 748,995" fill="none" stroke="#1f77b4" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -1290,7 +1290,7 @@
 <rect x="40" y="1031" width="1220" height="24" rx="0" fill="#fafafa" stroke="#e2e2e2" stroke-width="1.5"/>
 <text x="50" y="1048" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">W1</text>
 <text x="110" y="1048" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">Teensy 5 (i9)</text>
-<text x="410" y="1048" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front DOUT (g51)</text>
+<text x="410" y="1048" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front DOUT (g50)</text>
 <text x="710" y="1048" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
 <text x="770" y="1048" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
 <polyline points="712,1043 748,1043" fill="none" stroke="#2ca02c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
@@ -1331,18 +1331,18 @@
 <polyline points="712,1163 748,1163" fill="none" stroke="#ff7f0e" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="40" y="1175" width="1220" height="24" rx="0" fill="#fafafa" stroke="#e2e2e2" stroke-width="1.5"/>
 <text x="50" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">W2</text>
-<text x="110" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front LRCL (i50)</text>
-<text x="410" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">rear LRCL (i58)</text>
+<text x="110" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front DOUT (j50)</text>
+<text x="410" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">rear DOUT (j58)</text>
 <text x="710" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
 <text x="770" y="1192" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
-<polyline points="712,1187 748,1187" fill="none" stroke="#1f77b4" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="712,1187 748,1187" fill="none" stroke="#2ca02c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="40" y="1199" width="1220" height="24" rx="0" fill="#fff" stroke="#e2e2e2" stroke-width="1.5"/>
 <text x="50" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">W2</text>
-<text x="110" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front DOUT (j51)</text>
-<text x="410" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">rear DOUT (j59)</text>
+<text x="110" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">front LRCL (i51)</text>
+<text x="410" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">rear LRCL (i59)</text>
 <text x="710" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
 <text x="770" y="1216" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
-<polyline points="712,1211 748,1211" fill="none" stroke="#2ca02c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="712,1211 748,1211" fill="none" stroke="#1f77b4" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
 <rect x="40" y="1223" width="1220" height="24" rx="0" fill="#fafafa" stroke="#e2e2e2" stroke-width="1.5"/>
 <text x="50" y="1240" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="bold" fill="#111">W2</text>
 <text x="110" y="1240" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">rear 3V (j55)</text>
@@ -1364,10 +1364,11 @@
 <text x="710" y="1288" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111"></text>
 <text x="770" y="1288" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="start" font-weight="normal" fill="#111">rear = right slot</text>
 <polyline points="712,1283 748,1283" fill="none" stroke="#d62728" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
-<rect x="40" y="1315" width="590" height="77.75" rx="6" fill="#fff1e6" stroke="#d9480f" stroke-width="1.5"/>
+<rect x="40" y="1315" width="590" height="95.0" rx="6" fill="#fff1e6" stroke="#d9480f" stroke-width="1.5"/>
 <text x="52" y="1337.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Hole names assume the Teensy's USB end at column 3, with its pins in rows d and h.</text>
-<text x="52" y="1354.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Mic pin order varies between breakouts: follow the silkscreen names, not the</text>
-<text x="52" y="1371.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">positions drawn here. Adaptor VIN: leave unconnected.</text>
+<text x="52" y="1354.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Mics are drawn as the Adafruit SPH0645 breakout (3V, GND, BCLK, DOUT, LRCL, SEL).</text>
+<text x="52" y="1371.5" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Other breakouts order them differently: follow the silkscreen names. Adaptor VIN:</text>
+<text x="52" y="1388.75" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">leave unconnected.</text>
 <rect x="650" y="1315" width="610" height="60.5" rx="6" fill="#eef6ee" stroke="#5a9e5a" stroke-width="1.5"/>
 <text x="662" y="1337.0" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">Solder 14-pin male headers on the adaptor (long ends down). Check jumpers seat firmly: a</text>
 <text x="662" y="1354.25" font-family="Helvetica, Arial, sans-serif" font-size="12.5" text-anchor="start" font-weight="normal" fill="#111">loose MCLK or BCLK shows up as clicks, hiss or dropped blocks, not as a clean failure.</text>
