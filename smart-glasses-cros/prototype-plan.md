@@ -1,8 +1,10 @@
 # From stock glasses to a measured CROS prototype
 
-The baseline is a continuous local route from a physical left microphone to a right transducer, with bounded gain, a final limiter and a reachable mute. Start with one frame. The independent Teensy bench build remains the reference for the stimuli, timing target, fault tests and eventual speech comparison. At parent revision `438c173` its firmware implements input metering. The limiter, output calibration and listening results are planned work on both tracks.
+The baseline is a continuous local route from a physical left microphone to a right transducer, with bounded gain, a final limiter and a reachable mute. Start with one frame. The independent Teensy bench build remains the reference for the stimuli, timing target, fault tests and eventual speech comparison. Its current state is in the parent [PROGRESS.md](../PROGRESS.md).
 
-Test-setup diagrams for sections 2 and 4 are in the [wiring guide](../docs/wiring/README.md#smart-glasses-track-stock-frames).
+Stock frames are not rewired, so the diagrams in sections 2 and 4 are test setups. They follow the parent [wiring conventions](../PLAN.md#wiring-conventions). The Halo recovery path in section 1 follows the vendor's FLASHING.md and has no diagram.
+
+**Extra parts for this track:** a small speaker, two contact (piezo) pickups, a small reference mic, and one 2-channel USB audio interface. One interface is required so both channels share a clock. You also need a battery-powered true-RMS multimeter.
 
 ## 1. Pick the frame and establish a recovery path
 
@@ -13,6 +15,8 @@ Test-setup diagrams for sections 2 and 4 are in the [wiring guide](../docs/wirin
 **Deliverable.** A versioned device manifest with model, hardware revision if available, stock and test software versions, install/recovery result, available fixture and any access that required vendor involvement.
 
 ## 2. Prove channel identity before closing the loop
+
+Test setups: [sg-01-capture](../docs/wiring/sg-01-capture.svg) for step 1 (find the left mic) and [sg-02-output](../docs/wiring/sg-02-output.svg) for step 2 (output identity).
 
 1. **Capture only.** Keep outputs muted. On Halo request 16 kHz, 16-bit, two-channel PCM with echo cancellation and voice filtering disabled. On RV101 begin with `AudioRecord`, `MIC` and a four-channel index mask (`0xF`). Channel 0 under `MIC` is a voice-processed stream, so search channels 1–3 for the left port. Repeat with `UNPROCESSED`, where channels 0 and 1 were reported identical. Keep one `AudioRecord` open per app, because opening a second stops the first. If no app-visible stream tracks the left temple, rule the frame out. Save an interleaved recording from each. Excite one port at a time with the same small external speaker, at the same distance and level. Repeat in reverse order and after a restart. Save per-channel levels, waveforms and a labelled photo. Check for duplicate streams, automatic gain changes, zero-filled slots and channel swaps. [Halo PCM interface](https://raw.githubusercontent.com/brilliantlabsAR/halo-firmware/0.8.33/applications/halo/PROTOCOL.md) · [RV101 capture observations](https://dev.to/maruhana/rokid-glasses-can-record-4-microphone-channels-but-only-if-you-ask-for-exactly-4-3106)
 2. **Output only, off-head.** Use brief, low-level left-only and right-only indicators under a conservative output setting. For air conduction, record both fixture ears. For Halo, compare contact vibration at both temples with repeatable mounting and keep an airborne leakage trace. Document cross-coupling and which actuator is energized. On Halo, deliberately send interleaved stereo with a zero left slot. A mono write can energize both amplifiers. [Halo playback tests](https://github.com/brilliantlabsAR/halo-firmware/pull/100)
@@ -35,6 +39,8 @@ Budget the whole path from the left mic to the right transducer. For example, 16
 **Deliverable.** A recoverable bench build with fixed routing, mute, peak meters and underrun/overrun counters. Reuse the parent's portable C++ meter where appropriate, with channel labels matching the actual ports. Keep the Teensy-specific I²S adapters in the reference build.
 
 ## 4. Measure the assembled frame off-head
+
+Test setups: [sg-03-latency](../docs/wiring/sg-03-latency.svg) for end-to-end latency and [sg-04-halo-bound](../docs/wiring/sg-04-halo-bound.svg) for the Halo bone-conduction bound below.
 
 | Check | Method and decision |
 | --- | --- |
@@ -61,6 +67,6 @@ This is a project workaround, not a standard measurement procedure. It works bec
 ## 5. Establish whether the frame is useful and reproducible
 
 - **Wearability.** Weigh the complete frame with lenses and batteries (target **≤55 g**). On the fixture, log runtime and temple temperature from full charge to shutoff while continuously routing representative speech and noise at the tested gain (target **≥14 h** per charge). Record radio state and any battery swaps separately.
-- **Listening comparison.** After output validation and the parent project's [self-fit](../initial_build_plan.md), including its right-ear digits-in-noise baseline, compare routed, muted-in-place and unaided listening. Alternate order and keep talker positions and levels fixed. Test speech left/noise right **and** speech right/noise left. Report repeated speech reception thresholds, variability, discomfort and situations where mute wins. Passing the bench does not establish a speech benefit. [CINGLE directional speech-in-noise results](https://pubmed.ncbi.nlm.nih.gov/39820302/)
+- **Listening comparison.** After output validation and the parent project's [self-fit](../PLAN.md#self-fit-before-personal-listening), including its right-ear digits-in-noise baseline, compare routed, muted-in-place and unaided listening. Alternate order and keep talker positions and levels fixed. Test speech left/noise right **and** speech right/noise left. Report repeated speech reception thresholds, variability, discomfort and situations where mute wins. Passing the bench does not establish a speech benefit. [CINGLE directional speech-in-noise results](https://pubmed.ncbi.nlm.nih.gov/39820302/)
 - **Optional second mic.** If a right-side reference is available, first log whether left-side noise predicts conditions where routing hurts. Compare any gain reduction against fixed routing and repeat the latency and output tests. Keep the right mic out of the playback mix.
 - **Release.** Target three independently tested units, with model/revision, channel maps and result ranges. Supply the source of the original CROS changes, a pinned upstream dependency list, build and restore instructions, test stimuli and fixture procedure. Record component licenses before distributing code or binaries. A firmware update that changes routing, gain or buffering calls for a new bench report.

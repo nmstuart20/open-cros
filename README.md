@@ -1,13 +1,16 @@
 # Open CROS
 
-Open-source CROS glasses. See [initial_build_plan.md](initial_build_plan.md)
-for the plan and [phase_1_coding_prompts.md](phase_1_coding_prompts.md) for
-the Phase 1 coding tasks. Pinned toolchain versions are in
-[docs/toolchain.md](docs/toolchain.md).
+Open-source CROS (*contralateral routing of signal*) glasses. Microphones on
+the left temple pick up a talker on the deaf side, and the sound plays at the
+right ear while that ear stays open to the room. The current build is a
+Phase 1 bench rig: a Teensy 4.1 with a Rev D audio adaptor, two I²S MEMS mics
+and an attenuated right EarPod.
 
-For the route that programs an existing pair of glasses, see the
-[smart-glasses CROS companion project](smart-glasses-cros/README.md). It
-compares Halo, Prism and other frames and gives the bench tests for choosing one.
+- [PLAN.md](PLAN.md): the plan, the coding prompts and the wiring diagrams
+- [PROGRESS.md](PROGRESS.md): what's done, bench results and deviations from the plan
+- [docs/toolchain.md](docs/toolchain.md): pinned toolchain versions
+- [smart-glasses-cros/](smart-glasses-cros/README.md): companion project that
+  runs the same route on existing smart glasses
 
 ## Layout
 
@@ -16,14 +19,17 @@ compares Halo, Prism and other frames and gives the bench tests for choosing one
 | `lib/cros_core/` | Hardware-independent DSP and control code. Plain C++17 with no Arduino headers, compiled by both the Teensy and native builds. |
 | `src/shared/` | Thin Teensy-side code shared by both firmware targets: the app loop, Audio library adapters, codec, watchdog and calibration storage |
 | `src/normal/` | `normal` env: the wearable firmware |
-| `src/fixture/` | `fixture` env: bench-only firmware. Adds the calibration-writing commands; the output tests arrive in Prompt 3. |
+| `src/fixture/` | `fixture` env: bench-only firmware. Adds the calibration-writing commands. |
 | `src/i2sprobe/` | `i2sprobe` env: raw 32-bit I²S2 word dump for checking mic timing on a new cable |
 | `test/` | Unity host tests, run in the `native` env |
 | `scripts/build_identity.py` | Stamps the git revision and resolved package versions into the firmware |
+| `docs/wiring/` | Wiring diagram SVGs and the script that generates them |
 
 ## Build and test (no hardware needed)
 
 ```sh
+brew install platformio  # or: python3 -m pip install platformio
+pio pkg install          # installs the pinned platform and packages
 pio test -e native       # host tests (never flashes the board)
 pio run                  # compile normal + fixture for Teensy 4.1
 pio run -e normal        # compile one target
@@ -36,11 +42,14 @@ the core, the Audio library and the sketch always build with the same value.
 ## Flashing and the serial monitor (bench actions)
 
 These are deliberate operator steps. No tool or script flashes the board or
-plays a signal automatically.
+plays a signal automatically. Wire the rig first, following
+[PLAN.md](PLAN.md#phase-1--prove-a-single-route-on-the-bench), and keep the
+EarPods off-ear during bench work.
 
 ```sh
 pio device list                      # find the Teensy port, e.g. /dev/cu.usbmodem123456701
 pio run -e normal -t upload          # build and flash the normal target
+pio run -e fixture -t upload         # or the bench-only fixture target
 pio device monitor                   # open USB serial (Ctrl-C to exit)
 pio device monitor -p /dev/cu.usbmodem123456701   # override the port if needed
 ```
@@ -55,39 +64,16 @@ Teensy appears on macOS. This stops it from connecting to a paired Bluetooth
 headset's serial port. If no Teensy is connected, the monitor lists the
 available ports and asks you to choose. Press Ctrl-C instead.
 
-## Prompt 2: fixed-gain route and mute controls
+The sketch never waits for the serial port, so it runs the same with the
+monitor disconnected. You can open the monitor at any time and the banner
+will print.
 
-Both targets run the Phase 1 route:
+## Using the firmware
 
-```text
-front mic (I2S2 left) -> DC block 20 Hz -> slider gain (ramped) -> peak limiter
-  -> hard clip at the ceiling -> SGTL5000 headphone RIGHT (left plays silence)
-```
+### Slider
 
-- **Mics:** `AudioInputI2S2` at 44.1 kHz with 128-sample blocks. BCLK is pin
-  4, WS pin 3, shared data pin 5 with a pull-down to GND. Front is the left
-  slot (SEL to GND), rear the right slot (SEL to 3.3 V). The clock pins use a
-  soft pad drive (2/7, slow) because full drive rings on breadboard jumpers
-  and upsets the right-slot mic.
-- **DC block:** the SPH0645 mics carry a DC offset near −25 dBFS, so a
-  first-order 20 Hz high-pass runs before any gain. This is an addition to
-  the plan's baseline, which only had an optional low cut in Prompt 7.
-- **Gain:** set only by the slider, in 2 dB steps from 0 dB up to the
-  calibration's maximum (never above 40 dB). Increases ramp at 40 dB/s from
-  −60 dB; decreases and mute land within one audio block.
-- **Limiter and clip:** zero-lookahead sample-peak limiter (instant attack,
-  100 ms release), then a hard clip in the integer domain at the same
-  ceiling, so no output sample can exceed it. The ceiling comes from the
-  calibration and may not be set above −1 dBFS.
-- **Codec:** headphone gain fixed at −6 dB, DAC to headphones (analog bypass
-  off), line out muted. The headphone output is forced muted as the very
-  first step of boot, because a watchdog reset does not reset the SGTL5000.
-
-All constants live in [`lib/cros_core/src/cros/limits.h`](lib/cros_core/src/cros/limits.h).
-
-### The slider is the only control
-
-Wiring is in [docs/wiring W4](docs/wiring/README.md#w4-slider): 3.3 V →
+The slider is the only control. Wiring is in
+[PLAN.md, W4](PLAN.md#25-route-the-front-mic-with-mute-and-watchdog): 3.3 V →
 1 kΩ → 10 kΩ linear pot → GND, wiper to pin 24 (A10) with a 1 MΩ pull-down.
 
 | Reading | Meaning |
@@ -106,9 +92,8 @@ unmutes. Pulling the slider down mutes; raising it again unmutes.
 ### Calibration
 
 The output stays muted until the EEPROM holds a valid fixture-derived
-calibration: a versioned, CRC-checked record with the limiter ceiling, the
-maximum gain, the codec gain it was measured at and a label. The normal
-target only reads it. Only the fixture target can write it:
+calibration. The normal target only reads it. Only the fixture target can
+write it:
 
 ```text
 cal show
@@ -116,17 +101,13 @@ cal set -12.0 30 EarPodA 1k+10R 2027-01
 cal clear
 ```
 
-A record measured at a different codec gain, or with any field out of
-range, is rejected. Changes take effect at the next boot. Don't write a
-calibration until the W6 measurements on EARS give you the numbers.
+`cal set <ceiling_dbfs> <max_gain_db> <label>`: the label is the rest of the
+line (earpiece, attenuator, date). The record also stores the codec gain it
+was written at, and a record from a different codec gain is rejected.
+Changes take effect at the next boot. Don't write a calibration until the
+[EARS output measurements](PLAN.md#31-output-ceilings) give you the numbers.
 
-### Watchdog and stalls
-
-The RTWDOG (250 ms) is fed only when both `loop()` and the audio update
-have made progress. If the audio update stops, `loop()` mutes the codec
-within 20 ms, then the watchdog resets the board, which boots muted.
-
-### Serial interface
+### Serial commands
 
 Type a command and press Enter. Serial can mute, but it can never unmute or
 change gain.
@@ -137,6 +118,12 @@ change gain.
 | `s` / `status` | print the control status line now |
 | `h` / `help` | list commands |
 | `cal ...` | fixture target only, see above |
+
+### Reading the serial output
+
+At boot, and again whenever a serial monitor attaches, it prints a banner
+with the target, git revision, package versions, codec, calibration and
+watchdog state.
 
 Once a second it prints a control status line:
 
@@ -151,21 +138,13 @@ ctl ACTIVE step 3/16 +4.0 dB now +4.0 dB | out ON (playing) | slider 941/938 | c
 - `lim`: deepest limiter gain reduction in the last second. `out pk`: the
   output peak. `clip`: samples the hard clip had to change (should be 0).
 
-### Input meters
-
-At boot, and again whenever a serial monitor attaches, it prints a banner
-with the target, git revision, package versions, codec, calibration and
-watchdog state. Four meter lines per second show the raw mic inputs,
-before the DC block:
+Four meter lines per second show the raw mic inputs, before the DC block:
 
 ```text
 front       -42.3 dBFS | rear unfitted         | missed 0
 front       -42.3 dBFS | rear       -28.7 dBFS | missed 0
 front    0.0 dBFS CLIP | rear       -28.7 dBFS | missed 2
 ```
-
-Every 10 s it also prints a `#` health line with the uptime, audio update
-count, peak audio memory, missed blocks and peak audio CPU.
 
 - **Level** is the largest absolute 16-bit sample in a 250 ms window, in
   dBFS. It includes the mic's DC offset, so an SPH0645 in a quiet room reads
@@ -179,44 +158,5 @@ count, peak audio memory, missed blocks and peak audio CPU.
 - **missed** counts audio updates since boot that delivered no block,
   ignoring the first 500 ms of start-up. It should stay at 0.
 
-The sketch never waits for the serial port, so it runs the same with the
-monitor disconnected. You can open the monitor at any time and the banner
-will print.
-
-### Prompt 1 first bench check (before EARS arrives)
-
-Leave the EarPods disconnected. Follow the build plan, Phase 1 §2 step 2:
-
-1. With USB unplugged, wire the front mic only, with SEL to GND and the
-   pull-down fitted. Plug in, flash and open the monitor. Expect a front
-   level and `rear unfitted`.
-2. Make a sound close to the front port. The front level should rise.
-3. Unplug, then add the rear mic with SEL to 3.3 V. Plug back in.
-4. Excite each port at close range. The matching channel should respond more
-   strongly. Label the leads **front** and **rear**.
-5. If the empty slot is noisy with one mic fitted, check the pull-down.
-
-Record the banner, a few meter lines from each step, and the observed result.
-
-### Prompt 2 bench checks (before EARS arrives)
-
-Host tests cover the DSP, the slider logic, the calibration record and the
-watchdog gate. These behaviours still need observing on the bench, with the
-EarPods **off-ear** and the attenuated W3 lead fitted:
-
-1. Boot with no calibration: the banner says the output stays muted, the
-   status line shows `out MUTED (no valid calibration)`, and moving the
-   slider changes `step` without unmuting.
-2. Boot with the slider up: `DISARMED`, and it stays muted until the slider
-   rests at the bottom and is raised.
-3. Slider fault: lift the slider's ground lead. Expect `FAULT`, then
-   `DISARMED` when it is reconnected.
-4. Codec missing: boot without the adaptor's I²C jumpers. Expect
-   `codec NOT FOUND` and `out MUTED (codec fault)`.
-5. With a calibration written by the fixture: listen at the off-ear EarPod
-   for a fade-in on unmute, prompt mute on slider-down and serial `m`, and
-   no click or pop at boot, at reflash or at unplug.
-6. Watchdog: a forced hang (Prompt 6) must reset the board within about
-   250 ms and come back muted. Check that the banner reports
-   `last reset WATCHDOG` afterwards. The RTWDOG clock rate is nominal until
-   this is measured.
+Every 10 s it also prints a `#` health line with the uptime, audio update
+count, peak audio memory, missed blocks and peak audio CPU.
