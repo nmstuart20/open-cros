@@ -2,22 +2,22 @@
 
 What has been done against [PLAN.md](PLAN.md), newest state first. Update this file when a prompt lands, a bench check is run or the hardware changes.
 
-## Current state (2026-12-18)
+## Current state (2026-12-21)
 
-**Phase 1, bench.** Prompts 1 and 2 are implemented and host-tested. The Prompt 1 bench check passed on the SPH0645 mics. The Prompt 2 bench checks have not been recorded yet. They are waiting on resistors in the mail (W3 L-pad and W4 slider). In the meantime the software for Prompts 3–6 and 9 can be written and host-tested.
+**Phase 1, bench.** Prompts 1 and 2 are implemented and host-tested. The Prompt 1 bench check passed on the SPH0645 mics. The W3 resistance checks and initial W4 slider and mute checks passed. Acoustic calibration remains pending. In the meantime the software for Prompts 3–6 and 9 can be written and host-tested.
 
-**Hardware.** The Phase 1 build hardware is ordered. The remaining planned purchase is the miniDSP EARS (last noted 2026-12-03). Until EARS arrives, do the input bring-up and the bench checks that don't need it, with the EarPods off-ear.
+**Hardware.** The miniDSP EARS purchase is deferred. Continue with the headphone plug disconnected. Next, verify slider fault detection and recovery, then check microphone placement and repeatability. Acoustic testing remains pending access to a calibrated fixture.
 
 ## Phase 1 prompts
 
 | Prompt | Status | Commit |
 | --- | --- | --- |
 | 1. Project setup and input-only firmware | Done; bench check passed | `e673c28`, `e7a04e6`, `ea056a8` |
-| 2. Fixed-gain route and mute controls | Done; host tests pass; bench checks pending | `5f2ae24` |
+| 2. Fixed-gain route and mute controls | Host tests pass, initial bench checks passed, remaining checks pending | `5f2ae24` |
 | 3. Fixture-only output test | Not started | |
 | 4. EARS captures to output measurements | Not started | |
 | 5. Delay, response, hiss and mic matching | Not started | |
-| 6. Faults and one-hour soak | Not started | |
+| 6. Faults and one-hour soak | Short muted serial check passed, full test pending | |
 | 7. Tuning options and bench report | Not started | |
 | 8. Optional DSP experiment | Not started | |
 | 9. Digits-in-noise self-test | Not started | |
@@ -45,9 +45,21 @@ Supporting work: the plan switched from a button to a slide pot for gain and mut
 - With the Teensy's default fast clock pad drive, the right-slot (SEL high) mic lost bit-count lock on breadboard jumpers; the left-slot mic did not. Fixed by a soft pad drive (2/7, slow) on pins 3 and 4. No bit shift is needed in either slot. If right-slot garbage returns on a new cable, suspect clock edges first, then run the `i2sprobe` env.
 - Front and rear channels identified and labelled.
 
+### Muted input stability (2026-12-21)
+
+The [65-second serial log](docs/bench/2026-12-21-muted.log) from normal build `e8cb67707f52` passed [the read-only check](scripts/muted_check.py). Both mic channels reported throughout. The device reported zero missed blocks, peak CPU 0.9% and peak audio memory 4/12. The controller stayed disarmed with blank calibration. All 68 native tests passed. The serial checker also passed synthetic clean and damaged log tests.
+
+Replay with `python3 scripts/muted_check.py docs/bench/2026-12-21-muted.log`. This short run leaves the one-hour output and acoustic checks pending.
+
 ### Prompt 2 bench checks
 
-Not yet recorded. The checklist is in [PLAN.md](PLAN.md#prompt-2-implement-the-fixed-gain-route-and-mute-controls).
+On 2026-12-21 the builder reported matching W3 resistor readings. The Teensy 4.1 ran the normal build at `e8cb67707f52`. The SGTL5000 reported OK and both microphone meters reported zero missed updates during the check.
+
+- A10 filtered readings were about 30 at minimum, 1,890 at midpoint and 3,690 at maximum.
+- The controller started DISARMED at high travel, became ARMED at minimum, then ACTIVE when raised. With calibration blank, the output remained MUTED and the codec reported headphones muted.
+- Serial `m` at maximum returned the controller to DISARMED. No calibration was written. Acoustic output, calibrated gain and fault recovery remain unverified.
+
+The checklist is in [PLAN.md](PLAN.md#prompt-2-implement-the-fixed-gain-route-and-mute-controls).
 
 ## As built: Prompt 2 firmware
 

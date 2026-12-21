@@ -160,3 +160,24 @@ front    0.0 dBFS CLIP | rear       -28.7 dBFS | missed 2
 
 Every 10 s it also prints a `#` health line with the uptime, audio update
 count, peak audio memory, missed blocks and peak audio CPU.
+
+## Bench checks without an acoustic fixture
+
+Keep the headphone plug disconnected. With the normal build running, close
+the serial monitor and use Python 3 with pyserial. Replace the example port
+with the Teensy port from `pio device list`. The first command records a new
+65-second text log. The second checks that same log offline.
+
+```sh
+python3 scripts/muted_check.py bench.log --port /dev/cu.usbmodem220312401
+python3 scripts/muted_check.py bench.log
+python3 -m unittest discover -s scripts
+```
+
+Use the same `--seconds` value on both commands for a longer check. Logs
+contain level readings and device status, without audio samples. The check
+expects both meter channels, zero reported missed blocks since boot,
+advancing health counters, muted status and a single reset banner.
+Serial gaps can reflect host delays. The CPU and memory peaks are since boot.
+This check cannot detect repeated audio samples, measure sound pressure or
+verify physical mute, latency or the full one-hour output test.
