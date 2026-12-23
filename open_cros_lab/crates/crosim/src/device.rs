@@ -81,15 +81,15 @@ fn mix(target: &[f32], noise: &[f32], snr_db: f64) -> Vec<f32> {
 }
 
 /// Adds the algorithm's output to the open ear, through the speaker, the limiter
-/// and the fixed delay.
-pub fn aided(unaided: &[f32], output: &[f32]) -> Vec<f32> {
+/// and `delay` samples outside the algorithm, normally `FIXED_DELAY`.
+pub fn aided(unaided: &[f32], output: &[f32], delay: usize) -> Vec<f32> {
     let mut speaker = Speaker::new();
     let mut limiter = Limiter::new();
     let device: Vec<f32> = output
         .iter()
         .map(|&y| limiter.process(speaker.process(y) * FULL_SCALE_PA))
         .collect();
-    let delayed = std::iter::repeat_n(&0.0, FIXED_DELAY).chain(&device);
+    let delayed = std::iter::repeat_n(&0.0, delay).chain(&device);
     unaided.iter().zip(delayed).map(|(x, y)| x + y).collect()
 }
 
@@ -194,13 +194,13 @@ mod tests {
 
     /// The device alone, with nothing in the room.
     fn device(output: &[f32]) -> Vec<f32> {
-        aided(&vec![0.0; output.len()], output)
+        aided(&vec![0.0; output.len()], output, FIXED_DELAY)
     }
 
     #[test]
     fn silent_output_leaves_the_ear_untouched() {
         let ear = tone(440.0, 0.1);
-        assert_eq!(aided(&ear, &vec![0.0; ear.len()]), ear);
+        assert_eq!(aided(&ear, &vec![0.0; ear.len()], FIXED_DELAY), ear);
     }
 
     #[test]

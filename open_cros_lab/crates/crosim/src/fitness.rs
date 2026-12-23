@@ -4,6 +4,7 @@ use std::{collections::BTreeMap, fmt::Write, fs, path::Path};
 
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
+use serde_json::json;
 
 use crate::{
     scene::{Manifest, Placed},
@@ -11,11 +12,12 @@ use crate::{
 };
 
 /// Weight on the worst scenes. Frozen before the first evolution run (SPEC §7.2).
-const HARM_WEIGHT: f64 = 2.0;
+const HARM_WEIGHT: f64 = 0.5;
 /// Share of scenes that count as the worst.
 const WORST_SHARE: f64 = 0.1;
 /// A scene counts as harmed below this.
 const HARM_DELTA: f64 = -0.05;
+const WORST_LISTED: usize = 5;
 
 #[derive(Deserialize)]
 struct ScoreFile {
@@ -167,6 +169,46 @@ fn mean(values: &[f64]) -> f64 {
     values.iter().sum::<f64>() / values.len() as f64
 }
 
+/// The numbers behind `report`, for other programs.
+pub fn report_json(
+    scenes: &[(String, Manifest)],
+    metrics: &[String],
+    runs: &[(String, Vec<Vec<f64>>)],
+) -> serde_json::Value {
+    let strata: Vec<Stratum> = scenes.iter().map(|(_, m)| m.stratum).collect();
+    runs.iter()
+        .map(|(name, deltas)| {
+            let results: serde_json::Map<_, _> = metrics
+                .iter()
+                .zip(deltas)
+                .map(|(metric, deltas)| {
+                    let f = fitness(deltas, &strata);
+                    let worst: Vec<_> = f
+                        .ranking
+                        .iter()
+                        .take(WORST_LISTED)
+                        .map(|&i| json!({"delta": deltas[i], "scene": describe(&scenes[i].1)}))
+                        .collect();
+                    let strata: Vec<_> = f
+                        .strata
+                        .iter()
+                        .map(|(stratum, delta)| json!({"stratum": stratum, "delta": delta}))
+                        .collect();
+                    let result = json!({
+                        "j": f.j,
+                        "mean_delta": f.mean_delta,
+                        "harm_rate": f.harm_rate,
+                        "strata": strata,
+                        "worst": worst,
+                    });
+                    (metric.clone(), result)
+                })
+                .collect();
+            json!({"run": name, "metrics": results})
+        })
+        .collect()
+}
+
 /// Markdown report on several runs, each a name with its deltas for each metric.
 pub fn report(
     scenes: &[(String, Manifest)],
@@ -218,7 +260,7 @@ pub fn report(
         }
         for ((name, deltas), f) in runs.iter().zip(&results) {
             line(format!("\nWorst scenes for {name}:\n"));
-            for &i in f.ranking.iter().take(5) {
+            for &i in f.ranking.iter().take(WORST_LISTED) {
                 line(format!(
                     "- {:+.3}: {}",
                     deltas[m][i],
@@ -267,7 +309,7 @@ mod tests {
             .map(|i| if i < 15 { DeafQuiet } else { FrontQuiet })
             .collect();
         let f = fitness(&deltas, &strata);
-        assert!((f.j - ((0.2 - 0.1) / 2.0 - 2.0 * 0.1)).abs() < 1e-12);
+        assert!((f.j - ((0.2 - 0.1) / 2.0 - 0.5 * 0.1)).abs() < 1e-12);
         assert_eq!(f.harm_rate, 0.25);
         assert_eq!(f.ranking[0], 15);
         assert_eq!(f.strata.len(), 2);

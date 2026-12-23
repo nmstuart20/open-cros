@@ -188,7 +188,7 @@ fn report_compares_scored_runs() {
     write("cros", 1, [0.8, 0.5, 0.4]);
     write("old", 0, [0.8, 0.5, 0.4]);
 
-    let report = |run: &str| {
+    let report = |run: &str, format: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_crosim"))
             .arg("report")
             .arg(folder.join(run))
@@ -199,18 +199,19 @@ fn report_compares_scored_runs() {
             .arg("--o1")
             .arg(folder.join("cros"))
             .args(["--metrics", "haspi"])
+            .args(format)
             .output()
             .unwrap()
     };
-    let text = String::from_utf8(report("mute").stdout).unwrap();
+    let text = String::from_utf8(report("mute", &[]).stdout).unwrap();
     assert!(
         text.contains("| mute | +0.000 | +0.000 | 0% | +0.000 |"),
         "{text}"
     );
-    // Mean 0.2 / 3, less twice the worst scene's 0.1. O1 mutes that scene.
-    let text = String::from_utf8(report("cros").stdout).unwrap();
+    // Mean 0.2 / 3, less half the worst scene's 0.1. O1 mutes that scene.
+    let text = String::from_utf8(report("cros", &[]).stdout).unwrap();
     assert!(
-        text.contains("| cros | -0.133 | +0.067 | 33% | +0.067 |"),
+        text.contains("| cros | +0.017 | +0.067 | 33% | +0.067 |"),
         "{text}"
     );
     assert!(
@@ -224,7 +225,14 @@ fn report_compares_scored_runs() {
     // Nothing that would let an algorithm look a scene up.
     assert!(rendered.hashes.iter().all(|hash| !text.contains(hash)));
 
-    let old = report("old");
+    let json = report("cros", &["--json"]).stdout;
+    let json: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    assert_eq!(json[0]["run"], "cros");
+    let haspi = &json[0]["metrics"]["haspi"];
+    assert!((haspi["j"].as_f64().unwrap() - 0.05 / 3.0).abs() < 1e-9);
+    assert_eq!(haspi["strata"][0]["stratum"], "front_noise_deaf");
+
+    let old = report("old", &[]);
     assert_eq!(old.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&old.stderr).contains("different settings"));
 }

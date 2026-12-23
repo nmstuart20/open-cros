@@ -1,8 +1,8 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M3**: candidates can be checked, run
-through rendered scenes and scored. The baselines are not tuned yet.
+has the design and milestones. **Status: M4**: candidates can be checked, run
+through rendered scenes, scored and tuned by ordinary search.
 
 | Path | Contents |
 | --- | --- |
@@ -141,15 +141,57 @@ that run on and off (O1). `oracle` makes the rough ceiling for filtering (O2).
 ### First results
 
 HASPI improvement over no device on 224 `screen` scenes, 32 per stratum, with normal
-hearing. No baseline is tuned yet. The full table comes from `crosim report`.
+hearing. Only B4 is tuned. The full table comes from `crosim report`.
 
 | | J | Mean | Harmed | Best stratum | Worst stratum |
 | --- | --- | --- | --- | --- | --- |
 | B1 mute | 0 | 0 | 0% | | |
-| B2 plain CROS | -0.730 | -0.024 | 30% | `deaf_noise_good` +0.118 | `good_noise_deaf` -0.189 |
-| B3 gate | -0.540 | -0.014 | 27% | `deaf_noise_good` +0.114 | `good_noise_deaf` -0.127 |
-| B5 band gate | -0.498 | -0.013 | 28% | `deaf_noise_good` +0.111 | `good_noise_deaf` -0.114 |
+| B2 plain CROS | -0.200 | -0.024 | 30% | `deaf_noise_good` +0.118 | `good_noise_deaf` -0.189 |
+| B3 gate | -0.145 | -0.014 | 27% | `deaf_noise_good` +0.114 | `good_noise_deaf` -0.127 |
+| B4 tuned gate | -0.006 | -0.000 | 0% | | |
+| B5 band gate | -0.134 | -0.013 | 28% | `deaf_noise_good` +0.111 | `good_noise_deaf` -0.114 |
 | O1 ideal switch | +0.040 | +0.040 | 0% | `deaf_noise_good` +0.121 | `good_noise_deaf` 0 |
-| O2 ideal mask, +12 dB | -0.156 | +0.176 | 9% | `deaf_noise_good` +0.443 | `front_quiet` -0.029 |
+| O2 ideal mask, +12 dB | +0.093 | +0.176 | 9% | `deaf_noise_good` +0.443 | `front_quiet` -0.029 |
 
 Plain CROS helps in `deaf_quiet` by +0.055 (95% interval +0.020 to +0.091).
+
+![Change in HASPI in each situation for plain CROS, the tuned gate and ideal filtering](reports/headroom.svg)
+
+## Tuning and headroom
+
+`tune.py` searches the constants of B3 for the best `J`. It uses the `rank` split, whose
+talkers are not in `screen`, and writes the winner as an ordinary candidate:
+
+```sh
+cd python
+uv run tune.py ../candidates/b3_gate.rs ../candidates/b4_tuned_gate.rs \
+    --scenes ../cache/rank.jsonl
+```
+
+This takes about 35 minutes on 8 cores. The winner is almost mute, because under the
+current penalty no setting of this gate beats silence (SPEC §8).
+
+`headroom.py` compares a baseline with the ideal mask and draws the chart above.
+
+### How much depends on the simulation's assumptions
+
+Plain CROS on the same 224 scenes with one thing changed. "Close" puts the talker at 0.5
+to 0.8 m instead of 0.8 to 2.0 m. "Dry" uses 0.15 to 0.25 s of reverb instead of 0.25 to
+0.8 s.
+
+| Stratum | As specified | Close | Dry | Close and dry |
+| --- | --- | --- | --- | --- |
+| `good_noise_deaf` | -0.189 | -0.222 | -0.236 | -0.238 |
+| `deaf_noise_good` | +0.118 | +0.169 | +0.216 | +0.248 |
+| `front_noise_deaf` | -0.054 | -0.075 | -0.178 | -0.177 |
+| `front_noise_good` | -0.015 | +0.049 | +0.061 | +0.080 |
+| `front_diffuse` | -0.033 | -0.011 | -0.026 | -0.021 |
+| `deaf_quiet` | +0.055 | +0.052 | +0.003 | +0.004 |
+| `front_quiet` | -0.047 | -0.036 | -0.025 | -0.024 |
+| Mean | -0.024 | -0.011 | -0.026 | -0.018 |
+
+The head responses were measured at 1.4 m, so close talkers get up to about 2.5 dB too
+little head shadow.
+
+With the talker on the deaf side, the benefit is steady for device delays from 1 to 10 ms
+and mostly gone at 0 ms (`--device-delay`), where the open ear and the copy partly cancel.

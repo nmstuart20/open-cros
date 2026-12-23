@@ -86,8 +86,8 @@ impl Scene {
         })
     }
 
-    /// The good ear in this scene, in pascals.
-    pub fn ear(&self, device: Device) -> Result<Vec<f32>, Failure> {
+    /// The good ear in this scene, in pascals. `delay` is the device's own, in samples.
+    pub fn ear(&self, device: Device, delay: usize) -> Result<Vec<f32>, Failure> {
         let stems = self.stems()?;
         let snr_db = self.manifest.snr_db;
         let unaided = stems.unaided(snr_db);
@@ -99,19 +99,19 @@ impl Scene {
             }
             Device::IdealMask { gain_db } => stems.ideal_mask(snr_db, gain_db),
         };
-        Ok(aided(&unaided, &output))
+        Ok(aided(&unaided, &output, delay))
     }
 }
 
 /// Runs every scene, several at once, and writes `<out>/<scene hash>.wav`.
 ///
 /// Writes nothing unless every scene succeeds.
-pub fn run(scenes: &[Scene], device: Device, out: &Path) -> Result<(), Failure> {
+pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result<(), Failure> {
     let next = AtomicUsize::new(0);
     let worker = || -> Result<Vec<(&Scene, Vec<f32>)>, Failure> {
         let mut done = Vec::new();
         while let Some(scene) = scenes.get(next.fetch_add(1, Ordering::Relaxed)) {
-            match scene.ear(device) {
+            match scene.ear(device, delay) {
                 Ok(ear) => done.push((scene, ear)),
                 Err(failure) => {
                     // Stops the other workers after their current scene.

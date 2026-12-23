@@ -90,39 +90,38 @@ def score_file(ear_path, scene, metrics, audiogram):
     return score(read(scene / "ref.wav"), read(ear_path), seed, metrics, audiogram)
 
 
-def score_runs(runs, cache, metrics, audiogram, jobs):
-    """Returns how many ears had to be scored."""
+def score_runs(runs, cache, metrics, audiogram, pool):
+    """Returns how many ears had to be scored. `pool` is a `ProcessPoolExecutor`."""
     settings = {"version": SCORER_VERSION, "audiogram": audiogram}
     results = {}
     jobs_by_ear = {}
-    with ProcessPoolExecutor(jobs) as pool:
-        for run in runs:
-            path = run / "scores.json"
-            old = json.loads(path.read_text()) if path.exists() else {}
-            old = old["scenes"] if old.get("settings") == settings else {}
-            results[run] = {}
-            for ear in sorted(run.glob("*.wav")):
-                ear_hash = hashlib.sha256(ear.read_bytes()).hexdigest()
-                entry = old.get(ear.stem, {})
-                if entry.get("ear_sha256") != ear_hash:
-                    entry = {"ear_sha256": ear_hash}
-                results[run][ear.stem] = entry
-                missing = [m for m in metrics if m not in entry]
-                # Runs often share an ear: a silent device equals no device.
-                key = (ear.stem, ear_hash, *missing)
-                if missing and key not in jobs_by_ear:
-                    scene = cache / ear.stem
-                    jobs_by_ear[key] = pool.submit(
-                        score_file, ear, scene, missing, audiogram
-                    )
-                if missing:
-                    entry["job"] = jobs_by_ear[key]
-        for run, scenes in results.items():
-            for entry in scenes.values():
-                if job := entry.pop("job", None):
-                    entry.update(job.result())
-            text = json.dumps({"settings": settings, "scenes": scenes}, indent=1)
-            (run / "scores.json").write_text(text + "\n")
+    for run in runs:
+        path = run / "scores.json"
+        old = json.loads(path.read_text()) if path.exists() else {}
+        old = old["scenes"] if old.get("settings") == settings else {}
+        results[run] = {}
+        for ear in sorted(run.glob("*.wav")):
+            ear_hash = hashlib.sha256(ear.read_bytes()).hexdigest()
+            entry = old.get(ear.stem, {})
+            if entry.get("ear_sha256") != ear_hash:
+                entry = {"ear_sha256": ear_hash}
+            results[run][ear.stem] = entry
+            missing = [m for m in metrics if m not in entry]
+            # Runs often share an ear: a silent device equals no device.
+            key = (ear.stem, ear_hash, *missing)
+            if missing and key not in jobs_by_ear:
+                scene = cache / ear.stem
+                jobs_by_ear[key] = pool.submit(
+                    score_file, ear, scene, missing, audiogram
+                )
+            if missing:
+                entry["job"] = jobs_by_ear[key]
+    for run, scenes in results.items():
+        for entry in scenes.values():
+            if job := entry.pop("job", None):
+                entry.update(job.result())
+        text = json.dumps({"settings": settings, "scenes": scenes}, indent=1)
+        (run / "scores.json").write_text(text + "\n")
     return len(jobs_by_ear)
 
 
@@ -145,7 +144,8 @@ def main():
         audiogram = [float(x) for x in json.loads(args.audiogram.read_text())]
         if len(audiogram) != len(AUDIOGRAM_HZ):
             parser.error(f"the audiogram needs {len(AUDIOGRAM_HZ)} values")
-    scored = score_runs(args.runs, args.cache, args.metrics, audiogram, args.jobs)
+    with ProcessPoolExecutor(args.jobs) as pool:
+        scored = score_runs(args.runs, args.cache, args.metrics, audiogram, pool)
     print(f"{scored} scored, the rest reused")
 
 

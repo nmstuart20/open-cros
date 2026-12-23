@@ -1,5 +1,6 @@
 import importlib.util
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -114,7 +115,8 @@ def test_runs_are_scored_once_and_only_when_needed(speech, noise, tmp_path):
 
     def rescore(**changes):
         settings = {"metrics": METRICS, "audiogram": score.NORMAL_HEARING} | changes
-        return score_runs(runs, cache, jobs=1, **settings)
+        with ThreadPoolExecutor(1) as pool:
+            return score_runs(runs, cache, pool=pool, **settings)
 
     # The two runs hold the same ear.
     assert rescore() == 1

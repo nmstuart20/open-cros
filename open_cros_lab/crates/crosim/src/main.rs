@@ -10,10 +10,11 @@ use clap::{Args, Parser, Subcommand};
 use crosim::{
     Failure,
     catalog::{self, Split, sha256_hex},
-    fitness::{Scores, report},
+    device::FIXED_DELAY,
+    fitness::{Scores, report, report_json},
     gate,
     run::{Device, load_manifests, load_scenes, run},
-    scene::{self, Inputs},
+    scene::{self, Inputs, Manifest},
     template::{Side, Template},
 };
 
@@ -74,6 +75,9 @@ enum Command {
         o1: Option<PathBuf>,
         #[arg(long, num_args = 1.., default_values = ["stoi", "haspi"])]
         metrics: Vec<String>,
+        /// Print JSON instead
+        #[arg(long)]
+        json: bool,
     },
     /// Expand templates into scene manifests, one line of JSON each. The hash of
     /// a scene is the SHA-256 of its line.
@@ -116,6 +120,10 @@ struct SceneArgs {
     /// Folder for the results, one `<scene hash>.wav` each, in pascals
     #[arg(long)]
     out: PathBuf,
+    /// Device delay outside the algorithm, in samples. Scores are only comparable at
+    /// the default; other values are for studying the assumption.
+    #[arg(long, default_value_t = FIXED_DELAY)]
+    device_delay: usize,
 }
 
 fn main() -> ExitCode {
@@ -131,7 +139,16 @@ fn main() -> ExitCode {
             unaided,
             o1,
             metrics,
-        } => compare(&runs, &scenes, &unaided, o1.as_deref(), &metrics).map_err(Failure::Tool),
+            json,
+        } => compare(&runs, &scenes, &unaided, o1.as_deref(), &metrics)
+            .map(|(scenes, table)| {
+                if json {
+                    println!("{:#}", report_json(&scenes, &metrics, &table));
+                } else {
+                    print!("{}", report(&scenes, &metrics, &table));
+                }
+            })
+            .map_err(Failure::Tool),
         Command::Gen(args) => generate(&args).map_err(Failure::Tool),
     };
     match result {
@@ -164,7 +181,7 @@ fn check(candidate: &Path) -> Result<gate::Passed, Failure> {
 
 fn run_scenes(args: &SceneArgs, device: Device) -> Result<(), Failure> {
     let scenes = load_scenes(&args.scenes, &args.cache)?;
-    run(&scenes, device, &args.out)?;
+    run(&scenes, device, args.device_delay, &args.out)?;
     println!("{} scenes written to {}", scenes.len(), args.out.display());
     Ok(())
 }
@@ -218,13 +235,17 @@ fn generate(args: &GenArgs) -> Result<()> {
     fs::write(&args.out, lines).with_context(|| format!("out {}", args.out.display()))
 }
 
+type Scenes = Vec<(String, Manifest)>;
+/// Each run's name and its improvement in each scene, for each metric.
+type Table = Vec<(String, Vec<Vec<f64>>)>;
+
 fn compare(
     runs: &[PathBuf],
     scenes: &Path,
     unaided: &Path,
     o1: Option<&Path>,
     metrics: &[String],
-) -> Result<()> {
+) -> Result<(Scenes, Table)> {
     let scenes = load_manifests(scenes)?;
     ensure!(!scenes.is_empty(), "there are no scenes");
     let unaided = Scores::load(unaided)?;
@@ -249,6 +270,5 @@ fn compare(
         }
         table.push(("O1".into(), best));
     }
-    print!("{}", report(&scenes, metrics, &table));
-    Ok(())
+    Ok((scenes, table))
 }

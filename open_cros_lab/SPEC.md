@@ -15,7 +15,7 @@ A person with single-sided deafness wears glasses with one mic on each side. The
 **Success:** on held-out scenes, an evolved algorithm
 
 1. beats the tuned hand-written baseline (B4, §8), with a paired bootstrap 95% confidence interval above zero, and
-2. does not harm more scenes than B4 does (§7.4), and
+2. harms at most 15% of scenes (§7.4), and
 3. fits the target chip and latency budget.
 
 ### Non-goals for v1
@@ -316,7 +316,7 @@ At 1 ms per block:
 - **Audiogram:** normal hearing by default. A personal audiogram may be supplied through a local file that is never committed.
 - **Level:** scale so that HASPI's RMS of 1.0 matches its `level1` setting. Don't normalize aided and unaided signals separately, or loudness errors disappear.
 - **STOI must earn its place.** Across all baselines, its rank correlation with HASPI must be at least 0.8. Otherwise replace stage 1 with a small HASPI set.
-  - **Result, 2026-12-22: failed.** Over B1, B2, B3, B5, O1 and O2 on 224 scenes, the rank correlation of `J` was 0.77, and 0.58 over single scenes. Six algorithms is few, so repeat it on the M4 tuning variants. Unless that passes, stage 1 uses HASPI, at about 1 s of one core per scene.
+  - **Result, 2026-12-22: stage 1 uses HASPI**, at about 1 s of one core per scene. Across the baselines and ceilings the rank correlation of `J` was 0.77 in M3. With B4 added and the penalty weight at 0.5 it is 0.93. Across the 80 gate settings tried in M4 it is 0.92, but for mean delta it was -0.52. STOI agrees on which settings do harm, not on which ones help.
 
 Both metrics are only predictions of understanding. Listening tests decide what is real.
 
@@ -332,10 +332,10 @@ Over a set of scenes:
 
 ```
 J = mean over strata of ( mean delta in stratum )
-    - 2.0 * mean( max(0, -delta_i) over the worst 10% of scenes )
+    - 0.5 * mean( max(0, -delta_i) over the worst 10% of scenes )
 ```
 
-Mute scores `J = 0`. Useful algorithms score above zero, and hurting a few scenes badly is expensive. The weight of 2.0 is a starting choice. Freeze it before the first evolution run.
+Mute scores `J = 0`. Useful algorithms score above zero, and hurting a few scenes badly is expensive. The weight of 0.5 was chosen from the M4 results (§8). It is frozen from the first evolution run on.
 
 ### 7.3 Stages and score bands
 
@@ -378,6 +378,13 @@ Estimated HASPI time on 8 cores is about 14 s for stage 2 and 74 s for stage 3. 
 O1 and O2 cheat on purpose. They show how much improvement is available.
 
 **Go/no-go:** if O2 is less than 0.05 above B4 in mean delta, the simulator has too little headroom. Fix the scenes or metric before spending on tokens.
+
+**Result, 2026-12-22** (224 `screen` scenes, HASPI): O2 is 0.177 above B4 in mean delta, 95% interval 0.152 to 0.202, so there is headroom. But the test is weaker than intended, because B4 is almost mute: it plays the deaf side at 6% and only when that side is clearly noisier. O2 is also 0.190 above the untuned B3, which does play.
+
+**Decided from these results, 2026-12-22:**
+
+- The penalty weight in §7.2 went from 2.0 to 0.5. At 2.0, O2 itself scored below silence (`J = -0.156`); at 0.5 it scores +0.093. Silence still beats all 80 gate settings at 0.5, so B4 stays the winner. The search that found it aimed at 2.0.
+- Rule 2 in §1 became a fixed limit of 15% of scenes, half of what plain CROS harms. It used to be "no more than B4", but B4 harms none and O2 harms 9%.
 
 ---
 
