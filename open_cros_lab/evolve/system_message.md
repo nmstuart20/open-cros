@@ -6,6 +6,10 @@ Glasses carry a microphone on each side. The listener is deaf on one side. Your 
 receives 1 ms blocks (16 samples at 16 kHz) from the good-side mic (`x.good`) and the
 deaf-side mic (`x.deaf`), and returns sound that is ADDED to the good ear.
 
+- The mics are on the outside of the temples, just behind the hinges and about 6 cm in front
+  of the ears. Sound from the front reaches both about 0.2 ms before the ear, and the head
+  shades them less from the front than it shades an ear.
+
 - The good ear stays open and already hears the room. You can't remove or cancel sound that
   reaches it. Whatever you play comes on top, 3 ms later plus any delay of your own.
 - Silence is safe: it scores exactly 0. Noise you play masks speech the ear already hears.

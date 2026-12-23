@@ -5,14 +5,14 @@ use cros_dsp::{NoiseFloor, Smoother};
 
 /// Deaf-side noise relative to good-side noise. Fully open below the first level and
 /// fully turned down above the second.
-const OPEN_DB: f32 = 3.25;
-const CLOSED_DB: f32 = 4.75;
+const OPEN_DB: f32 = 4.25;
+const CLOSED_DB: f32 = 12.0;
 
 const OPEN_GAIN: f32 = 0.0;
-const CLOSED_GAIN: f32 = 0.06;
+const CLOSED_GAIN: f32 = 0.72;
 
-const FLOOR_RISE_DB_PER_S: f32 = 2.239;
-const GAIN_SMOOTHING_MS: f32 = 23.811;
+const FLOOR_RISE_DB_PER_S: f32 = 39.223;
+const GAIN_SMOOTHING_MS: f32 = 496.495;
 
 pub struct Algo {
     good_floor: NoiseFloor,

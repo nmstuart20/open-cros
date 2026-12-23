@@ -19,7 +19,7 @@ use crate::{
 
 /// Raise this whenever the renderer would produce different audio from the same
 /// manifest. The renderer must refuse any other version.
-pub const RENDERER_VERSION: u32 = 1;
+pub const RENDERER_VERSION: u32 = 2;
 
 /// Closest that a source or the listener may be to a wall, floor or ceiling.
 const WALL_MARGIN_M: f64 = 0.2;
@@ -38,7 +38,10 @@ pub struct Manifest {
     pub seed: u32,
     pub sample_rate: u32,
     pub samples: u64,
+    /// What the ears hear.
     pub head_sha256: String,
+    /// What the microphones hear. The same file as the head puts them at the ears.
+    pub mics_sha256: String,
     pub deaf_side: Side,
     pub listener_m: Point,
     pub room_m: Point,
@@ -77,6 +80,7 @@ pub struct Inputs<'a> {
     pub split: Split,
     pub sources: &'a [Source],
     pub head_sha256: &'a str,
+    pub mics_sha256: &'a str,
     /// Mirrors the scene if this differs from the template's deaf side.
     pub deaf_side: Option<Side>,
 }
@@ -140,7 +144,7 @@ pub fn generate(template: &Template, index: usize, inputs: &Inputs) -> Result<(M
         .collect::<Result<_>>()?;
 
     let manifest = Manifest {
-        schema: 1,
+        schema: 2,
         renderer_version: RENDERER_VERSION,
         split: inputs.split,
         template: template.name.clone(),
@@ -150,6 +154,7 @@ pub fn generate(template: &Template, index: usize, inputs: &Inputs) -> Result<(M
         sample_rate: template.sample_rate,
         samples,
         head_sha256: inputs.head_sha256.to_owned(),
+        mics_sha256: inputs.mics_sha256.to_owned(),
         deaf_side: inputs.deaf_side.unwrap_or(template.listener.deaf_side),
         listener_m: layout.listener_m,
         room_m: layout.room_m,

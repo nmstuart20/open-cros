@@ -9,9 +9,12 @@ from scipy.io import wavfile
 from scipy.signal import butter, correlate, sosfilt
 
 import render
+from import_easycom import write_sofa
 from render import FS, Head, load_head, render_to_cache, rms, room_responses
 
-STEMS = ["target_good", "target_deaf", "noise_good", "noise_deaf", "ref"]
+PLACES = ["ear_good", "mic_good", "mic_deaf"]
+STEMS = [f"{sound}_{place}" for sound in ["target", "noise"] for place in PLACES]
+STEMS += ["ref"]
 HEAD = render.DEFAULT_HEAD
 HEAD_SHA = render.sha256(HEAD.read_bytes())
 
@@ -51,6 +54,7 @@ def scene(root, target=0.0, noise=(90.0,), **changes):
         "renderer_version": render.RENDERER_VERSION,
         "samples": FS,
         "head_sha256": HEAD_SHA,
+        "mics_sha256": HEAD_SHA,
         "deaf_side": "left",
         "listener_m": [2.5, 2.5, 1.2],
         "room_m": [6.0, 5.0, 2.7],
@@ -87,9 +91,51 @@ def test_left_is_left(head):
 def test_stems_are_on_the_right_side(head, sources, deaf_side):
     sign = 1 if deaf_side == "left" else -1
     s = scene(sources, target=-90 * sign, noise=[90 * sign], deaf_side=deaf_side)
-    stems = render.render(s, sources, head)
-    assert spl(stems["target_good"]) > spl(stems["target_deaf"]) + 2
-    assert spl(stems["noise_deaf"]) > spl(stems["noise_good"]) + 2
+    stems = render.render(s, sources, head, head)
+    assert spl(stems["target_mic_good"]) > spl(stems["target_mic_deaf"]) + 2
+    assert spl(stems["noise_mic_deaf"]) > spl(stems["noise_mic_good"]) + 2
+    # These microphones are at the ears.
+    for sound in ["target", "noise"]:
+        np.testing.assert_array_equal(
+            stems[f"{sound}_ear_good"], stems[f"{sound}_mic_good"]
+        )
+
+
+@pytest.fixture(scope="module")
+def late_mics(tmp_path_factory):
+    """Microphones that hear what the ears do, 5 samples later."""
+    path = tmp_path_factory.mktemp("mics") / "late.sofa"
+    head = Head(HEAD)
+    irs = np.pad(head.irs, [(0, 0), (0, 0), (5, 0)])
+    x, y, z = head.directions.T
+    write_sofa(path, irs, np.arctan2(y, x) % (2 * np.pi), np.arccos(z), FS, {})
+    return path
+
+
+@pytest.mark.parametrize("deaf_side", ["left", "right"])
+def test_microphones_have_their_own_responses(head, sources, late_mics, deaf_side):
+    s = scene(sources, target=-60, deaf_side=deaf_side)
+    at_ears = render.render(s, sources, head, head)
+    stems = render.render(s, sources, head, Head(late_mics))
+    # Nothing outside the device depends on the microphones.
+    for name in ["target_ear_good", "noise_ear_good", "ref"]:
+        np.testing.assert_array_equal(stems[name], at_ears[name])
+    for name in ["target_mic_good", "target_mic_deaf", "noise_mic_deaf"]:
+        late, early = stems[name][5:], at_ears[name][:-5]
+        assert db(rms(late - early) / rms(early)) < -30
+
+
+def test_the_manifest_decides_which_microphones_are_used(sources, late_mics, tmp_path):
+    changed = scene(sources, mics_sha256=render.sha256(late_mics.read_bytes()))
+    for s, cache in [(scene(sources), "ears"), (changed, "late")]:
+        line = json.dumps(s)
+        assert render_to_cache(line, sources, HEAD, late_mics, tmp_path / cache)
+        [folder] = (tmp_path / cache).iterdir()
+        ear, mic = (
+            (folder / f"target_{place}.wav").read_bytes()
+            for place in ["ear_good", "mic_good"]
+        )
+        assert (ear == mic) == (cache == "ears")
 
 
 def test_matches_pyroomacoustics(head):
@@ -143,13 +189,13 @@ def test_level_and_snr(head, sources):
     """With sound from all around, each ear is close to the level set at the head
     center, and the noise is stored at 0 dB SNR."""
     around = range(-180, 180, 60)
-    stems = render.render(scene(sources, noise=around), sources, head)
+    stems = render.render(scene(sources, noise=around), sources, head, head)
     assert spl(stems["ref"]) == pytest.approx(65, abs=0.01)
-    for name in ["noise_good", "noise_deaf", "target_good", "target_deaf"]:
+    for name in STEMS[:-1]:
         assert spl(stems[name]) == pytest.approx(65, abs=3)
 
     louder = scene(sources, noise=around, target_level_db_spl=75.0)
-    louder = render.render(louder, sources, head)
+    louder = render.render(louder, sources, head, head)
     for name in STEMS:
         np.testing.assert_allclose(louder[name], stems[name] * 10**0.5, rtol=1e-9)
 
@@ -159,8 +205,8 @@ def test_level_and_snr(head, sources):
 def test_ref_lines_up_with_the_good_ear(head, sources, azimuth, start):
     s = scene(sources, rt60_s=0.2)
     s["target"] = placed(sources, "speech", azimuth, start=start)
-    stems = render.render(s, sources, head)
-    correlation = correlate(stems["target_good"], stems["ref"])
+    stems = render.render(s, sources, head, head)
+    correlation = correlate(stems["target_ear_good"], stems["ref"])
     lag = np.argmax(np.abs(correlation)) - (FS - 1)
     assert abs(lag) <= 2
 
@@ -169,9 +215,9 @@ def test_rendering_twice_gives_identical_files(sources, tmp_path):
     line = json.dumps(scene(sources))
     folder = render.sha256(line.encode())
     for run in ["one", "two"]:
-        assert render_to_cache(line, sources, HEAD, tmp_path / run)
+        assert render_to_cache(line, sources, HEAD, HEAD, tmp_path / run)
         load_head.cache_clear()
-    assert not render_to_cache(line, sources, HEAD, tmp_path / "one")
+    assert not render_to_cache(line, sources, HEAD, HEAD, tmp_path / "one")
 
     files = sorted(p.name for p in (tmp_path / "one" / folder).iterdir())
     assert files == sorted([f"{s}.wav" for s in STEMS] + ["scene.json"])
@@ -187,12 +233,15 @@ def test_rendering_twice_gives_identical_files(sources, tmp_path):
     ("change", "message"),
     [
         ({"renderer_version": 0}, "needs renderer 0"),
-        ({"head_sha256": "0" * 64}, "not the head file"),
+        ({"head_sha256": "0" * 64}, "not the response file"),
+        ({"mics_sha256": "0" * 64}, "not the response file"),
     ],
 )
 def test_mismatched_inputs_are_refused(sources, tmp_path, change, message):
     with pytest.raises(ValueError, match=message):
-        render_to_cache(json.dumps(scene(sources, **change)), sources, HEAD, tmp_path)
+        render_to_cache(
+            json.dumps(scene(sources, **change)), sources, HEAD, HEAD, tmp_path
+        )
     assert list(tmp_path.iterdir()) == []
 
 
@@ -200,12 +249,12 @@ def test_edited_or_silent_recordings_are_refused(head, sources, tmp_path):
     edited = scene(sources)
     edited["target"]["sha256"] = "0" * 64
     with pytest.raises(ValueError, match="has changed"):
-        render.render(edited, sources, head)
+        render.render(edited, sources, head, head)
 
     wavfile.write(tmp_path / "speech.wav", FS, np.zeros(3 * FS, np.int16))
     wavfile.write(tmp_path / "babble.wav", FS, np.ones(3 * FS, np.int16))
     with pytest.raises(ValueError, match="silent"), np.errstate(all="ignore"):
-        render.render(scene(tmp_path), tmp_path, head)
+        render.render(scene(tmp_path), tmp_path, head, head)
 
 
 def test_renders_what_crosim_generates(sources, tmp_path):
@@ -222,8 +271,9 @@ def test_renders_what_crosim_generates(sources, tmp_path):
     out = tmp_path / "scenes.jsonl"
     command = ["cargo", "run", "--quiet", "--locked", "-p", "crosim", "--", "gen"]
     command += [lab / "scenes/deaf_noise_good.toml", "--split", "screen"]
-    command += ["--count", "1", "--sources", catalog, "--head", HEAD, "--out", out]
+    command += ["--count", "1", "--sources", catalog, "--head", HEAD]
+    command += ["--mics", HEAD, "--out", out]
     subprocess.run(command, cwd=lab, check=True)
 
     [line] = out.read_text().splitlines()
-    assert render_to_cache(line, sources, HEAD, tmp_path / "cache")
+    assert render_to_cache(line, sources, HEAD, HEAD, tmp_path / "cache")

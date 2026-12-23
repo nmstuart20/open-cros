@@ -47,6 +47,7 @@ impl Rendered {
             split: Split::Screen,
             sources: &sources,
             head_sha256: "",
+            mics_sha256: "",
             deaf_side: None,
         };
 
@@ -56,11 +57,13 @@ impl Rendered {
             let stems = folder.path().join("cache").join(manifest.hash());
             fs::create_dir_all(&stems).unwrap();
             let mut rng = ChaCha8Rng::seed_from_u64(index as u64);
-            for name in ["target_good", "target_deaf", "noise_good", "noise_deaf"] {
-                let noise: Vec<f32> = (0..SAMPLES)
-                    .map(|_| 0.04 * gaussian(&mut rng) as f32)
-                    .collect();
-                write_wav(&stems.join(format!("{name}.wav")), &noise).unwrap();
+            for sound in ["target", "noise"] {
+                for place in ["ear_good", "mic_good", "mic_deaf"] {
+                    let noise: Vec<f32> = (0..SAMPLES)
+                        .map(|_| 0.04 * gaussian(&mut rng) as f32)
+                        .collect();
+                    write_wav(&stems.join(format!("{sound}_{place}.wav")), &noise).unwrap();
+                }
             }
             lines += &(manifest.to_line() + "\n");
             hashes.push(manifest.hash());

@@ -113,9 +113,13 @@ struct GenArgs {
     /// TOML list of source recordings
     #[arg(long)]
     sources: PathBuf,
-    /// Head-response (SOFA) file the renderer will use
+    /// Response (SOFA) file for what the ears hear
     #[arg(long)]
     head: PathBuf,
+    /// Response (SOFA) file for what the microphones hear. Give the `--head` file again
+    /// to put them at the ears.
+    #[arg(long)]
+    mics: PathBuf,
     /// Where to write the manifests (JSON Lines)
     #[arg(long)]
     out: PathBuf,
@@ -244,12 +248,17 @@ fn generate(args: &GenArgs) -> Result<()> {
     }
 
     let sources = catalog::load(&args.sources)?;
-    let head = fs::read(&args.head).with_context(|| format!("head {}", args.head.display()))?;
-    let head_sha256 = sha256_hex(&head);
+    let hash = |what: &str, path: &Path| -> Result<String> {
+        let data = fs::read(path).with_context(|| format!("{what} {}", path.display()))?;
+        Ok(sha256_hex(&data))
+    };
+    let head_sha256 = hash("head", &args.head)?;
+    let mics_sha256 = hash("microphones", &args.mics)?;
     let inputs = Inputs {
         split: args.split,
         sources: &sources,
         head_sha256: &head_sha256,
+        mics_sha256: &mics_sha256,
         deaf_side: args.deaf_side,
     };
 

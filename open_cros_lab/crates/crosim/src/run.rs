@@ -89,10 +89,12 @@ impl Scene {
             Ok(samples)
         };
         Ok(Stems {
-            target_good: read("target_good.wav")?,
-            target_deaf: read("target_deaf.wav")?,
-            noise_good: read("noise_good.wav")?,
-            noise_deaf: read("noise_deaf.wav")?,
+            target_ear_good: read("target_ear_good.wav")?,
+            target_mic_good: read("target_mic_good.wav")?,
+            target_mic_deaf: read("target_mic_deaf.wav")?,
+            noise_ear_good: read("noise_ear_good.wav")?,
+            noise_mic_good: read("noise_mic_good.wav")?,
+            noise_mic_deaf: read("noise_mic_deaf.wav")?,
         })
     }
 

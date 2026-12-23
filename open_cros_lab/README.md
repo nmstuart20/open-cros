@@ -1,7 +1,7 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M5a**: candidates can be checked, run
+has the design and milestones. **Status: M5a2**: candidates can be checked, run
 through rendered scenes, scored, tuned by ordinary search, and evolved by a language model.
 
 | Path | Contents |
@@ -80,15 +80,35 @@ https://www.openslr.org/12/, check its MD5 against `DATA_LICENSES.md`, unpack it
 ```sh
 cd python
 uv run import_librispeech.py path/to/LibriSpeech ../data/dev
+mkdir -p ../data/easycom ../cache
+curl -L --fail -o ../data/easycom/Device_ATFs_v2.h5 "https://media.githubusercontent.com/media/facebookresearch/EasyComDataset/main/Calibration/Array%20Transfer%20Functions/Device_ATFs_v2.h5"
+uv run import_easycom.py ../data/easycom/Device_ATFs_v2.h5 ../data/glasses.sofa
 cd ..
-mkdir -p cache
-cargo run -p crosim -- gen scenes/*.toml --split screen --count 64 \
+cargo run -p crosim -- gen scenes/*.toml --split screen --count 224 \
   --sources data/dev/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
-  --out cache/screen.jsonl
+  --mics data/glasses.sofa --out cache/screen.jsonl
 cd python
 uv run render.py ../cache/screen.jsonl --sources ../data/dev/sources.toml
 uv run pytest
 ```
+
+The second file, 66 MB, is for **non-commercial use only** ([DATA_LICENSES.md](DATA_LICENSES.md)).
+
+### Ears and microphones
+
+`--head` says what the ears hear and `--mics` what the microphones hear. Each is a SOFA file
+with a left and a right response for every direction, so another pair of glasses needs only
+another file.
+
+| Model | `--mics` | Where the microphones are |
+| --- | --- | --- |
+| Glasses | `data/glasses.sofa` | Outside of each temple, just behind the hinge, as on the Halo |
+| At the ears | `assets/mit_kemar_normal_pinna.sofa` | In the ears. Needs no download, but isn't realistic |
+
+The glasses responses were measured on a dummy head wearing a different frame (EasyCom). Its
+right microphone sits further back than its left, so both sides here come from the left one.
+Compared with the ear, sound from the front arrives 0.17 ms earlier, and from behind 0.11 ms
+later.
 
 ### Manifests
 
@@ -98,8 +118,8 @@ recording or identical audio. It can't see a holdout catalog kept on another mac
 so check that one separately.
 
 Each output line is one scene, and the scene hash is the SHA-256 of that line
-without its newline. The line holds the hashes of the recordings and the head
-file, plus the renderer version, so changing any of them changes the scene hash.
+without its newline. The line holds the hashes of the recordings and both response
+files, plus the renderer version, so changing any of them changes the scene hash.
 
 The listener faces +x, with +y to their left. A draw is thrown away if a source
 falls outside the room or the room can't have the drawn reverberation time. `gen`
@@ -109,12 +129,13 @@ and nearer sources than the template asks for.
 ### Rendered audio
 
 `render.py` writes each scene to `cache/scenes/<scene hash>/` and skips scenes already
-there. All stems are float32 in pascals. Noise is stored at 0 dB SNR.
+there: target and noise at the good ear, the good-side microphone and the deaf-side
+microphone, and `ref.wav`. All are float32 in pascals. Noise is stored at 0 dB SNR.
 
 - **Repeatable on one machine, not across machines.** The same setup gives identical
   files. Another CPU or operating system may differ in the last digits, so compare
   scores only within one cache.
-- **Head responses are equalized** so that their average over all directions is flat.
+- **Both response files are equalized** so that their average over all directions is flat.
   The raw KEMAR data also contains the test loudspeaker and the ear canal.
 - **Nothing below 80 Hz.** The image-source method builds up a false boom there.
 - **Reverberation runs long.** In flat, reverberant rooms it lasts up to about 25%
@@ -165,19 +186,20 @@ that run on and off (O1). `oracle` makes the rough ceiling for filtering (O2).
 ### First results
 
 HASPI improvement over no device on 224 `screen` scenes, 32 per stratum, with normal
-hearing. Only B4 is tuned. The full table comes from `crosim report`.
+hearing and the glasses microphones. Only B4 is tuned. The full table comes from `crosim report`.
 
 | | J | Mean | Harmed | Best stratum | Worst stratum |
 | --- | --- | --- | --- | --- | --- |
 | B1 mute | 0 | 0 | 0% | | |
-| B2 plain CROS | -0.200 | -0.024 | 30% | `deaf_noise_good` +0.118 | `good_noise_deaf` -0.189 |
-| B3 gate | -0.145 | -0.014 | 27% | `deaf_noise_good` +0.114 | `good_noise_deaf` -0.127 |
-| B4 tuned gate | -0.006 | -0.000 | 0% | | |
-| B5 band gate | -0.134 | -0.013 | 28% | `deaf_noise_good` +0.111 | `good_noise_deaf` -0.114 |
-| O1 ideal switch | +0.040 | +0.040 | 0% | `deaf_noise_good` +0.121 | `good_noise_deaf` 0 |
-| O2 ideal mask, +12 dB | +0.093 | +0.176 | 9% | `deaf_noise_good` +0.443 | `front_quiet` -0.029 |
+| B2 plain CROS | -0.167 | -0.015 | 28% | `deaf_noise_good` +0.101 | `good_noise_deaf` -0.147 |
+| B3 gate | -0.128 | -0.010 | 29% | `deaf_noise_good` +0.093 | `good_noise_deaf` -0.107 |
+| B4 tuned gate | -0.004 | -0.000 | 0% | | |
+| B5 band gate | -0.145 | -0.013 | 28% | `deaf_noise_good` +0.096 | `good_noise_deaf` -0.096 |
+| O1 ideal switch | +0.041 | +0.041 | 0% | `deaf_noise_good` +0.102 | `good_noise_deaf` +0.002 |
+| O2 ideal mask, +12 dB | +0.120 | +0.194 | 8% | `deaf_noise_good` +0.409 | `front_quiet` -0.015 |
 
-Plain CROS helps in `deaf_quiet` by +0.055 (95% interval +0.020 to +0.091).
+Plain CROS helps in `deaf_quiet` by +0.052 (95% interval +0.004 to +0.104). With the
+microphones at the ears instead, only the ideal mask changes by more than chance (SPEC §8).
 
 ![Change in HASPI in each situation for plain CROS, the tuned gate and ideal filtering](reports/headroom.svg)
 
@@ -199,7 +221,8 @@ current penalty no setting of this gate beats silence (SPEC §8).
 
 ### How much depends on the simulation's assumptions
 
-Plain CROS on the same 224 scenes with one thing changed. "Close" puts the talker at 0.5
+Measured with the microphones at the ears, before the glasses responses existed. Plain
+CROS on the same 224 scenes with one thing changed. "Close" puts the talker at 0.5
 to 0.8 m instead of 0.8 to 2.0 m. "Dry" uses 0.15 to 0.25 s of reverb instead of 0.25 to
 0.8 s.
 
@@ -229,7 +252,7 @@ needs the sandbox image, the `claude` command signed in, and the scenes of all t
 ```sh
 target/release/crosim gen scenes/*.toml --split select --count 49 \
   --sources data/dev/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
-  --out cache/select.jsonl # and render it, as above
+  --mics data/glasses.sofa --out cache/select.jsonl # and render it, as above
 cd python
 uv run evolve.py ../cache/evolve/pilot --iterations 20 --budget-usd 10
 uv run evolve.py ../cache/evolve/pilot --summary
@@ -246,8 +269,9 @@ programs.
 
 ### Pilot, 2026-12-23
 
-This was before the model had web tools. 20 iterations with Claude Sonnet 5.6 took 15 minutes and cost $1.47 at list prices, $0.07
-each. All 19 programs that could be read compiled and passed every gate. One answer was
+This was before the model had web tools, and with the microphones at the ears, so these
+scores can't be compared with new ones. 20 iterations with Claude Sonnet 5.6 took 15
+minutes and cost $1.47 at list prices, $0.07 each. All 19 programs that could be read compiled and passed every gate. One answer was
 malformed. 3 reached stage 2 and 1 reached stage 3.
 
 **No program beat silence.** The best has `J` of -0.003, and is almost silent itself. The

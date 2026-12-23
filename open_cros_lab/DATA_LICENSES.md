@@ -4,8 +4,11 @@
 | --- | --- | --- | --- |
 | MIT KEMAR, normal pinna | Head responses | Free to use, authors must be cited | Yes, `assets/mit_kemar_normal_pinna.sofa` |
 | LibriSpeech `dev-clean` | Development speech and babble | CC BY 4.0 | No, download it (see the README) |
+| EasyCom `Device_ATFs_v2.h5` | Microphone responses on glasses | **CC BY-NC 4.0, non-commercial only** | No, download it (see the README) |
 
-Both allow commercial use with credit.
+KEMAR and LibriSpeech allow commercial use with credit. **EasyCom doesn't.** Before anything
+commercial, replace it with measurements of your own glasses (SPEC §5.1, `halo_measured`) and
+get advice on whether programs tuned with it are affected.
 
 ## MIT KEMAR
 
@@ -18,6 +21,18 @@ Both allow commercial use with credit.
 - File: https://sofacoustics.org/data/database/mit/mit_kemar_normal_pinna.sofa
   (identical to the copy in Pyroomacoustics 0.11.1)
 - SHA-256: `e7035994f5fd754058424c061380ee92b1d5ed58fccef2887a4266916616acdf`
+
+## EasyCom
+
+- Copyright Meta Platforms, CC BY-NC 4.0. Don't put the file, or `data/glasses.sofa` made
+  from it, in this repository.
+- Cite: J. Donley et al., "EasyCom: An Augmented Reality Dataset to Support Algorithms for
+  Easy Communication in Noisy Environments", arXiv:2107.04174, 2021.
+- Home: https://github.com/facebookresearch/EasyComDataset
+- File: `Calibration/Array Transfer Functions/Device_ATFs_v2.h5`, 66 MB
+- SHA-256: `84c5de7ac54e5351e0dcd6afc2637622f7da090e73097b916f8d19a7565757fd`
+- Changes made: `python/import_easycom.py` keeps the left temple microphone, mirrors it for
+  the right side, and shifts it in time to match KEMAR. It always gives the same file.
 
 ## LibriSpeech
 

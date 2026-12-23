@@ -29,25 +29,28 @@ const RELEASE_S: f64 = 0.1;
 /// 26 dB SPL per microphone, from the Halo's T5838 (SPEC §5.1).
 const SELF_NOISE_PA: f64 = 3.990_5e-4;
 
-/// Rendered sound at each ear, noise at 0 dB SNR.
+/// Rendered sound at the good ear and at the two microphones, noise at 0 dB SNR.
 pub struct Stems {
-    pub target_good: Vec<f32>,
-    pub target_deaf: Vec<f32>,
-    pub noise_good: Vec<f32>,
-    pub noise_deaf: Vec<f32>,
+    pub target_ear_good: Vec<f32>,
+    pub target_mic_good: Vec<f32>,
+    pub target_mic_deaf: Vec<f32>,
+    pub noise_ear_good: Vec<f32>,
+    pub noise_mic_good: Vec<f32>,
+    pub noise_mic_deaf: Vec<f32>,
 }
 
 impl Stems {
     /// The good ear with no device. Room sound reaches it whatever the device does.
     pub fn unaided(&self, snr_db: f64) -> Vec<f32> {
-        mix(&self.target_good, &self.noise_good, snr_db)
+        mix(&self.target_ear_good, &self.noise_ear_good, snr_db)
     }
 
     /// O2's output, in digital full scale (see `oracle`).
     pub fn ideal_mask(&self, snr_db: f64, gain_db: f64) -> Vec<f32> {
-        let noise: Vec<f32> = mix(&vec![0.0; self.noise_deaf.len()], &self.noise_deaf, snr_db);
+        let silence = vec![0.0; self.noise_mic_deaf.len()];
+        let noise = mix(&silence, &self.noise_mic_deaf, snr_db);
         let gain = libm::pow(10.0, gain_db / 20.0) / f64::from(FULL_SCALE_PA);
-        ideal_mask(&self.target_deaf, &noise, gain)
+        ideal_mask(&self.target_mic_deaf, &noise, gain)
             .into_iter()
             .map(|y| y.clamp(-1.0, 1.0))
             .collect()
@@ -65,8 +68,8 @@ impl Stems {
                 })
                 .collect()
         };
-        let good = microphone(&self.target_good, &self.noise_good);
-        let deaf = microphone(&self.target_deaf, &self.noise_deaf);
+        let good = microphone(&self.target_mic_good, &self.noise_mic_good);
+        let deaf = microphone(&self.target_mic_deaf, &self.noise_mic_deaf);
         (good, deaf)
     }
 }
@@ -242,10 +245,12 @@ mod tests {
     fn microphones_add_only_their_own_noise() {
         let silent = || vec![0.0; FS];
         let stems = Stems {
-            target_good: silent(),
-            target_deaf: tone(1000.0, 0.1),
-            noise_good: silent(),
-            noise_deaf: silent(),
+            target_ear_good: silent(),
+            target_mic_good: silent(),
+            target_mic_deaf: tone(1000.0, 0.1),
+            noise_ear_good: silent(),
+            noise_mic_good: silent(),
+            noise_mic_deaf: silent(),
         };
         let (good, deaf) = stems.microphones(0.0, 7);
         let self_noise_db = 20.0 * (rms(&good) * f64::from(FULL_SCALE_PA) / 20e-6).log10();
@@ -254,19 +259,27 @@ mod tests {
 
         assert_eq!(stems.microphones(0.0, 7).0, good);
         assert_ne!(stems.microphones(0.0, 8).0, good);
-        // Self-noise is electrical, so it never reaches the open ear directly.
+        // Neither self-noise nor the sound at a microphone reaches the open ear directly.
         assert!(stems.unaided(0.0).iter().all(|&x| x == 0.0));
     }
 
     #[test]
     fn snr_scales_the_noise() {
         let stems = Stems {
-            target_good: vec![0.0; FS],
-            target_deaf: vec![0.0; FS],
-            noise_good: vec![0.1; FS],
-            noise_deaf: vec![0.1; FS],
+            target_ear_good: vec![0.0; FS],
+            target_mic_good: vec![0.0; FS],
+            target_mic_deaf: vec![0.0; FS],
+            noise_ear_good: vec![0.1; FS],
+            noise_mic_good: vec![0.2; FS],
+            noise_mic_deaf: vec![0.4; FS],
         };
         assert!((stems.unaided(20.0)[0] - 0.01).abs() < 1e-7);
         assert!((stems.unaided(-6.0)[0] - 0.1995).abs() < 1e-4);
+
+        // Each microphone hears its own stem.
+        let (good, deaf) = stems.microphones(20.0, 7);
+        for (heard, expected) in [(good, 0.02), (deaf, 0.04)] {
+            assert!((rms(&heard) * f64::from(FULL_SCALE_PA) - expected).abs() < 1e-4);
+        }
     }
 }

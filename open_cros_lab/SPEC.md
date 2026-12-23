@@ -71,8 +71,6 @@ cache/<scene_hash>/{target,noise}_{ear_good,mic_good,mic_deaf}.wav, ref.wav
 
 Rendering is linear, so target and noise are stored as separate stems. SNR is applied at mix time without rendering again.
 
-Until M5a2 is done, the cache holds `{target,noise}_{good,deaf}.wav` instead, and `good` serves as both the ear and the microphone.
-
 ### Repository layout
 
 ```
@@ -246,16 +244,23 @@ height_m = 2.7
 
 ### 5.1 Microphone models
 
-The open ear always uses KEMAR. The microphones have their own model, because glasses mics sit on the temples, forward of the ear. Today they use the ear's responses, which is a known error that M5a2 fixes. Keep the model swappable:
+The open ear always uses KEMAR. The microphones have their own model, because glasses mics sit on the temples, forward of the ear. The scene manifest names both response files by hash, so the model is swappable:
 
 | Model | Source | When |
 |---|---|---|
-| `kemar_ear` | bundled KEMAR | v1 |
-| `glasses_atf` | measured glasses responses, e.g. SPEAR/EasyCom (check license) | M5a2 |
-| `sphere` | calculated for a point on a rigid sphere the size of a head | M5a2, only if no measured set can be used |
+| `kemar_ear` | bundled KEMAR | v1, and tests |
+| `glasses_atf` | EasyCom: 1,020 directions, anechoic, dummy head. **[CHECKED]** License is CC BY-NC 4.0, so non-commercial only and not in git | the default since M5a2 |
+| `sphere` | calculated for a point on a rigid sphere the size of a head | not built; the fallback if the EasyCom license gets in the way |
 | `halo_measured` | your own Halo measurements | before trusting any hardware claim |
 
 A model is one response file: a left and a right response for each direction. A new microphone position needs a new file, not new simulation code.
+
+How `glasses_atf` is made, by `import_easycom.py`:
+
+- **Position:** the Halo's manual shows a mic on the outside of each temple, just behind the hinge. EasyCom's left temple mic is 29 mm behind the front of the frame, which matches. Its right one is 60 mm back, so the right side here is a mirror image of the left.
+- **Time:** the two sets of measurements start their clocks at different moments. EasyCom also measured the dummy head's ears, so its left ear is lined up with KEMAR's. They agree to within 47 µs, less than one sample.
+- **Level and tone:** equalized like KEMAR, so that the average over all directions is flat at 0 dB. This assumes that the real device corrects its microphones' average response. **[ASSUMED]**
+- **Checked:** sound from the front reaches the mics 0.17 ms before the ear. The shadow for a source at 90° is within about 2 dB of KEMAR's in every band, but for sources 30° to the far side it is much weaker at 2 to 4 kHz.
 
 Add mic self-noise to the device path only. The Halo's T5838 mics are listed at 68 dBA SNR, which is about 26 dBA SPL of self-noise.
 
@@ -473,7 +478,18 @@ O1 and O2 cheat on purpose. They show how much improvement is available.
 
 **Result, 2026-12-22** (224 `screen` scenes, HASPI): O2 is 0.177 above B4 in mean delta, 95% interval 0.152 to 0.202, so there is headroom. But the test is weaker than intended, because B4 is almost mute: it plays the deaf side at 6% and only when that side is clearly noisier. O2 is also 0.190 above the untuned B3, which does play.
 
-**Decided from these results, 2026-12-22:**
+**Repeated with glasses microphones, 2026-12-23: still go.** The results above had the microphones at the ears. With `glasses_atf`, O2 is 0.194 above the retuned B4 (0.171 to 0.218) and 0.204 above B3. B4 is still almost mute, for the same reason. Against the same scenes with the microphones at the ears:
+
+| Mean delta | At the ears | Glasses | Change, 95% interval |
+|---|---|---|---|
+| B2 | -0.024 | -0.015 | +0.009 (-0.001 to +0.019) |
+| B3 | -0.014 | -0.010 | +0.004 (-0.007 to +0.014) |
+| B5 | -0.013 | -0.013 | +0.000 (-0.010 to +0.011) |
+| O2 | +0.176 | +0.194 | +0.018 (+0.006 to +0.029) |
+
+So where the microphones sit matters little to these algorithms, which only turn whole bands up or down. It may matter more to ones that use the timing between microphones.
+
+**Decided from the first results, 2026-12-22:**
 
 - The penalty weight in §7.2 went from 2.0 to 0.5. At 2.0, O2 itself scored below silence (`J = -0.156`); at 0.5 it scores +0.093. Silence still beats all 80 gate settings at 0.5, so B4 stays the winner. The search that found it aimed at 2.0.
 - Rule 2 in §1 became a fixed limit of 15% of scenes, half of what plain CROS harms. It used to be "no more than B4", but B4 harms none and O2 harms 9%.
@@ -688,6 +704,7 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - Ear and microphone stems (§3, §5.2), and a glasses microphone model (§5.1). It comes before M5b so that those scenes, and the training data in M5c, aren't made twice
 - Render the scenes again, retune B4, rescore every baseline, and repeat the go/no-go check in §8
 - *Done when:* with `kemar_ear` as the microphone model every score is unchanged, and the baselines are written down for the glasses model
+- **Done 2026-12-23.** With `kemar_ear`, all 525 scenes have byte-identical stems, and all 224 `screen` scenes sound identical at the ear for every baseline. The glasses results are in §8
 
 **M5b: Cocktail-party scenes**
 - The four strata in §4.6, with every baseline and O2 scored on them
@@ -723,9 +740,9 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 1. What are the Halo's real delay, clock speed, and bone-conduction response? How will bone conduction be measured? An ear simulator for headphones won't capture it.
 2. Do HASPI gains match what one-ear listeners report?
 3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
-4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope.
+4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope. Nick's Answer: Yes a compass and accelerometer can help choose the target. If the Halo does not have one, I will build the smart glasses solution that does have it.
 5. How should the target rule in §4.6 work while the head is turning, or when the target walks out of the front 30°? This must be answered in M5e.
-6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets.
+6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets. Nick's Answer: I think we should allow a participant to use models or hardware to determine wo the right target is. For example if it can parse out the context of the sound to figure out if that person is talking to the listener. 
 7. How should evolution treat programs that are almost silent? They score near 0.85, above every program that does something useful but still harms some scenes (§9.5). Options: rank anything quieter than about -20 dB below stage 2, keep them out of migration, or change the fitness.
 8. How should the gate measure delay for a program that is silent on every probe but plays in scenes? This must be closed before M5d.
 

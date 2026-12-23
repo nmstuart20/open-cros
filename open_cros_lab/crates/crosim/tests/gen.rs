@@ -74,6 +74,7 @@ fn inputs(sources: &[Source]) -> Inputs<'_> {
         split: Split::Screen,
         sources,
         head_sha256: "head",
+        mics_sha256: "mics",
         deaf_side: None,
     }
 }
@@ -89,7 +90,7 @@ fn the_same_inputs_always_give_this_hash() {
     let sources = sources();
     assert_eq!(
         scene(&template(), 0, &inputs(&sources)).hash(),
-        "fabf90cf146bda5bc005db6388b6b8c85f6f0ad4bb10c2fe7e7f70281e87ddad"
+        "21eb7ed3a86f1601b7dd6eb72d4eb217200d558f357c93647790417ea60f890e"
     );
 }
 
@@ -126,6 +127,10 @@ fn changing_any_input_changes_the_hash() {
     let mut other_head = inputs(&base_sources);
     other_head.head_sha256 = "other";
     is_new("head", scene(&template(), 0, &other_head).hash());
+
+    let mut other_mics = inputs(&base_sources);
+    other_mics.mics_sha256 = "other";
+    is_new("microphones", scene(&template(), 0, &other_mics).hash());
 
     let mut other_split = inputs(&base_sources);
     other_split.split = Split::Rank;
@@ -318,6 +323,8 @@ impl Data {
             .arg("--sources")
             .arg(self.path("sources.toml"))
             .arg("--head")
+            .arg(self.path("head.sofa"))
+            .arg("--mics")
             .arg(self.path("head.sofa"))
             .arg("--out")
             .arg(self.path(out))
