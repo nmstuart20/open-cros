@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::{
     scene::{Manifest, Placed},
-    template::{Side, Stratum},
+    template::{RIVAL, Side, Stratum},
 };
 
 /// Weight on the worst scenes. Frozen before the first evolution run (SPEC §7.2).
@@ -128,16 +128,25 @@ pub fn describe(scene: &Manifest) -> String {
             _ => "good side",
         }
     };
+    let name = |placed: &Placed| match placed.kind.as_str() {
+        RIVAL => "one other talker".to_owned(),
+        kind => kind.to_owned(),
+    };
+    let rivals = scene.noise.iter().filter(|n| n.kind == RIVAL).count();
     let noise = match scene.noise.as_slice() {
-        [one] => format!("{} {}", one.kind, place(one)),
+        [one] => format!("{} {}", name(one), place(one)),
+        _ if rivals > 1 => format!("{rivals} other talkers and quiet babble around"),
         many => format!("{} all around", many[0].kind),
     };
-    format!(
-        "target {}, {noise}, {:.0} dB SNR, {:.1} s reverb",
-        place(&scene.target),
-        scene.snr_db,
-        scene.rt60_s
-    )
+    let target = match scene.more_targets.len() {
+        0 => format!("target {}", place(&scene.target)),
+        _ => "two targets taking turns in front".to_owned(),
+    };
+    let snr = match scene.rival_snr_db {
+        Some(snr_db) => format!("{snr_db:.0} dB against each of them"),
+        None => format!("{:.0} dB SNR", scene.snr_db),
+    };
+    format!("{target}, {noise}, {snr}, {:.1} s reverb", scene.rt60_s)
 }
 
 /// Spearman rank correlation, with tied values sharing their mean rank.

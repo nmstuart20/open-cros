@@ -1,7 +1,7 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M5a2**: candidates can be checked, run
+has the design and milestones. **Status: M5b**: candidates can be checked, run
 through rendered scenes, scored, tuned by ordinary search, and evolved by a language model.
 
 | Path | Contents |
@@ -84,7 +84,7 @@ mkdir -p ../data/easycom ../cache
 curl -L --fail -o ../data/easycom/Device_ATFs_v2.h5 "https://media.githubusercontent.com/media/facebookresearch/EasyComDataset/main/Calibration/Array%20Transfer%20Functions/Device_ATFs_v2.h5"
 uv run import_easycom.py ../data/easycom/Device_ATFs_v2.h5 ../data/glasses.sofa
 cd ..
-cargo run -p crosim -- gen scenes/*.toml --split screen --count 224 \
+cargo run -p crosim -- gen scenes/*.toml --split screen --count 352 \
   --sources data/dev/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
   --mics data/glasses.sofa --out cache/screen.jsonl
 cd python
@@ -93,6 +93,15 @@ uv run pytest
 ```
 
 The second file, 66 MB, is for **non-commercial use only** ([DATA_LICENSES.md](DATA_LICENSES.md)).
+
+### The situations
+
+`scenes/` has eleven templates, one per stratum. In seven the talker competes with babble. In
+the four `cocktail_*` ones the competition is one to four single talkers, called rivals, and
+in `cocktail_turns` two people talk to the listener in turn. SPEC §4.6 has the rules.
+
+A template says who the target is, and the score follows that person. In every scene the
+listener faces whoever is talking to them, and rivals are at least 60 degrees from the front.
 
 ### Ears and microphones
 
@@ -185,21 +194,21 @@ that run on and off (O1). `oracle` makes the rough ceiling for filtering (O2).
 
 ### First results
 
-HASPI improvement over no device on 224 `screen` scenes, 32 per stratum, with normal
+HASPI improvement over no device on 352 `screen` scenes, 32 per stratum, with normal
 hearing and the glasses microphones. Only B4 is tuned. The full table comes from `crosim report`.
 
 | | J | Mean | Harmed | Best stratum | Worst stratum |
 | --- | --- | --- | --- | --- | --- |
 | B1 mute | 0 | 0 | 0% | | |
-| B2 plain CROS | -0.167 | -0.015 | 28% | `deaf_noise_good` +0.101 | `good_noise_deaf` -0.147 |
-| B3 gate | -0.128 | -0.010 | 29% | `deaf_noise_good` +0.093 | `good_noise_deaf` -0.107 |
-| B4 tuned gate | -0.004 | -0.000 | 0% | | |
-| B5 band gate | -0.145 | -0.013 | 28% | `deaf_noise_good` +0.096 | `good_noise_deaf` -0.096 |
-| O1 ideal switch | +0.041 | +0.041 | 0% | `deaf_noise_good` +0.102 | `good_noise_deaf` +0.002 |
-| O2 ideal mask, +12 dB | +0.120 | +0.194 | 8% | `deaf_noise_good` +0.409 | `front_quiet` -0.015 |
+| B2 plain CROS | -0.169 | -0.022 | 29% | `deaf_noise_good` +0.101 | `good_noise_deaf` -0.147 |
+| B3 gate | -0.136 | -0.018 | 29% | `deaf_noise_good` +0.093 | `good_noise_deaf` -0.107 |
+| B4 tuned gate | -0.003 | -0.000 | 0% | | |
+| B5 band gate | -0.144 | -0.017 | 28% | `deaf_noise_good` +0.096 | `good_noise_deaf` -0.096 |
+| O1 ideal switch | +0.033 | +0.033 | 0% | `deaf_noise_good` +0.102 | `good_noise_deaf` +0.002 |
+| O2 ideal mask, +12 dB | +0.147 | +0.200 | 6% | `deaf_noise_good` +0.409 | `front_quiet` -0.015 |
 
-Plain CROS helps in `deaf_quiet` by +0.052 (95% interval +0.004 to +0.104). With the
-microphones at the ears instead, only the ideal mask changes by more than chance (SPEC §8).
+Plain CROS helps in `deaf_quiet` by +0.052 (95% interval +0.004 to +0.104). With rival
+talkers, no real baseline helps by more than 0.03 (SPEC §4.6).
 
 ![Change in HASPI in each situation for plain CROS, the tuned gate and ideal filtering](reports/headroom.svg)
 
@@ -211,10 +220,10 @@ talkers are not in `screen`, and writes the winner as an ordinary candidate:
 ```sh
 cd python
 uv run tune.py ../candidates/b3_gate.rs ../candidates/b4_tuned_gate.rs \
-    --scenes ../cache/rank.jsonl
+    --scenes ../cache/rank.jsonl --per-template 8
 ```
 
-This takes about 35 minutes on 8 cores. The winner is almost mute, because under the
+With `--per-template 8` this takes about an hour on 8 cores. The winner is almost mute, because under the
 current penalty no setting of this gate beats silence (SPEC §8).
 
 `headroom.py` compares a baseline with the ideal mask and draws the chart above.
@@ -250,7 +259,7 @@ a language model rewrites candidates, and the score decides which ones it builds
 needs the sandbox image, the `claude` command signed in, and the scenes of all three stages:
 
 ```sh
-target/release/crosim gen scenes/*.toml --split select --count 49 \
+target/release/crosim gen scenes/*.toml --split select --count 77 \
   --sources data/dev/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
   --mics data/glasses.sofa --out cache/select.jsonl # and render it, as above
 cd python
@@ -263,14 +272,14 @@ list prices, which a Claude subscription is not billed by. The model can search 
 web, and on two of the four islands it must, but it can't read files or run code here. Its prompt holds `evolve/system_message.md`,
 the two crates it can use, earlier programs and their scores.
 
-`evaluator.py` scores a program in three stages of 63, 49 and 252 scenes (SPEC §7.3) and
+`evaluator.py` scores a program in three stages of 99, 77 and 396 scenes (SPEC §7.3) and
 stops at the first one it fails. If the evaluator itself breaks, the run stops buying
 programs.
 
 ### Pilot, 2026-12-23
 
-This was before the model had web tools, and with the microphones at the ears, so these
-scores can't be compared with new ones. 20 iterations with Claude Sonnet 5.6 took 15
+This was before the model had web tools, and with the microphones at the ears and no rival
+talkers, so these scores can't be compared with new ones. 20 iterations with Claude Sonnet 5.6 took 15
 minutes and cost $1.47 at list prices, $0.07 each. All 19 programs that could be read compiled and passed every gate. One answer was
 malformed. 3 reached stage 2 and 1 reached stage 3.
 

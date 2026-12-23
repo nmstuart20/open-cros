@@ -43,7 +43,7 @@ def scored(monkeypatch, tmp_path):
             result = results[self.split]
             if isinstance(result, Exception):
                 raise result
-            return {"haspi": result}, FACTS
+            return {"haspi": result}, FACTS | results.get("facts", {})
 
     monkeypatch.setattr(evaluator, "bench", lambda run, stage, work: FakeBench(stage))
     monkeypatch.setenv(RUN_VARIABLE, str(tmp_path))
@@ -52,11 +52,11 @@ def scored(monkeypatch, tmp_path):
 
 def test_a_later_stage_always_scores_higher():
     bands = [
-        [evaluator.combined_score(stage, j, 0.0) for j in (-1, 1)]
+        [evaluator.combined_score(stage, j, 0.0, 0.0) for j in (-1, 1)]
         for stage in evaluator.STAGES
     ]
     last = evaluator.STAGES[-1]
-    bands.insert(2, [evaluator.combined_score(last, j, 0.151) for j in (-1, 1)])
+    bands.insert(2, [evaluator.combined_score(last, j, 0.151, 0.0) for j in (-1, 1)])
     for (_, high), (low, _) in pairwise(bands):
         assert high <= low + 1e-12
     assert bands[0][0] > 0
@@ -79,6 +79,21 @@ def test_stages_stop_at_the_first_failure(scored, tmp_path):
     assert "babble deaf side" in text
     assert metrics["log2_instructions"] == 10
     assert len(stages) == 3
+
+
+def test_near_silence_ranks_below_everything_that_plays(scored, tmp_path):
+    scored |= {"screen": haspi(0.0), "facts": {"mean_gain_db": -40.0}}
+    scored |= {"select": RuntimeError("must not run")}
+    metrics, text, _ = evaluator.assess("", tmp_path)
+    assert "almost silent" in text
+    worst_that_plays = evaluator.combined_score(evaluator.STAGES[0], -1, 1.0, 0.0)
+    assert 0 < metrics["combined_score"] <= worst_that_plays
+
+    # One that is quiet because it rarely plays, and helps when it does, goes on.
+    scored |= {"screen": haspi(0.02), "select": haspi(-0.01)}
+    scored |= {"facts": {"mean_gain_db": -25.0}}
+    metrics, _, _ = evaluator.assess("", tmp_path)
+    assert metrics["stage"] == 2
 
 
 def test_a_rejection_scores_zero_even_late(scored, tmp_path):

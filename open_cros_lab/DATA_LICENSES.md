@@ -42,5 +42,5 @@ get advice on whether programs tuned with it are affected.
 - Home: https://www.openslr.org/12/
 - `dev-clean.tar.gz`, MD5 `42e2234ba48799c1f50f24a7926300a1`
 - Changes made: `python/import_librispeech.py` converts utterances to 16-bit WAV and
-  mixes talkers into babble. It always gives the same files, and every scene manifest
-  holds the SHA-256 of each recording it uses.
+  mixes talkers into babble. It also measures the pitch of each voice. It always gives the
+  same files, and every scene manifest holds the SHA-256 of each recording it uses.

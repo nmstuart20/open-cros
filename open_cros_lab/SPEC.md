@@ -146,9 +146,11 @@ Results are always reported per stratum. An average alone can hide harm.
 | `deaf_quiet` | deaf side | very low | basic CROS benefit |
 | `front_quiet` | front | very low | device should do no harm |
 
+Four more strata have single rival talkers instead of babble: see §4.6.
+
 ### 4.3 Which talker is the target?
 
-The algorithm is never told. In v1 the scored target is a single talker, and side noise is babble or non-speech, so the two can be told apart.
+The algorithm is never told. In the seven strata above, the scored target is a single talker and the noise is babble, so the two can be told apart. With rival talkers, see §4.6.
 
 **Swap test (report only).** Two single talkers, one per side, scored twice with the target label swapped. The audio is identical, so no audio-only algorithm can win both. This shows how an algorithm guesses. It is excluded from fitness.
 
@@ -156,9 +158,9 @@ The algorithm is never told. In v1 the scored target is a single talker, and sid
 
 | Split | Scenes | Used for | Visible to evolution? |
 |---|---|---|---|
-| `screen` | 63 | Stage 1 | score + mean per stratum |
-| `select` | 49 | Stage 2 | score + feedback |
-| `rank` | 252 | Stage 3 | score + feedback |
+| `screen` | 99 | Stage 1 | score + mean per stratum |
+| `select` | 77 | Stage 2 | score + feedback |
+| `rank` | 396 | Stage 3 | score + feedback |
 | `validation` | 512 | promotion decisions, by hand | no |
 | `holdout` | 1,000 | once per release | no |
 
@@ -168,7 +170,7 @@ Splits must not share talkers, noise recordings or rooms. A different seed alone
 
 Record the source, license and hash for every file in `DATA_LICENSES.md`, and review each license before adding data. Candidate sources are LibriSpeech for speech, and MUSAN or DEMAND for noise. Avoid non-commercial data in the core set if the glasses may ever be sold.
 
-### 4.6 Cocktail-party scenes (planned for M5b)
+### 4.6 Cocktail-party scenes
 
 **Goal:** scenes that push algorithms toward following one voice among several. This is a main aim of the project, for the simulator and eventually the device, so these scenes come before the long evolution run. Babble is a blur of voices, so an algorithm can treat it as noise. A few distinct voices are harder, because the unwanted sound is speech too.
 
@@ -179,14 +181,18 @@ Record the source, license and hash for every file in `DATA_LICENSES.md`, and re
 | `cocktail_around` | front | 2 to 4 talkers all around, over quiet babble | a busy table |
 | `cocktail_turns` | two partners in front, left and right, taking turns | one talker to the side or behind | following a conversation as it moves |
 
-**Target rule.** These scenes need one, because sound alone can't say which voice matters (§4.3). The rule is that the listener faces the conversation: any talker within 30° of the front is a target, and competing talkers are at least 60° away. The rule is public, so an algorithm may favor sound from the front. In `cocktail_turns`, both partners count as the target.
+**Who is the target?** Whoever is talking to the listener. Each scene knows that, and it is what gets scored. An algorithm has to work it out, and may use any clue it can get:
+
+- **Direction, available now.** In these scenes the listener faces the conversation: people talking to them are within 30° of the front, and rivals are at least 60° from it. This rule is public. `crosim gen` refuses a template that breaks it.
+- **Sensors, from M5e.** A compass and accelerometer say how the head turns, which only helps once scenes move. If the Halo lacks them, the plan is to build glasses that have them (§13 question 4).
+- **Context, later.** A model could judge from what is said, and from who answers whom, whether somebody is talking to the listener (§13 question 6). These scenes can't test that: LibriSpeech is people reading books aloud. It needs recordings of real conversations, and scenes where the person in front is not the one who matters.
 
 **Scene details**
 
-- Competing talkers are never the same person as the target, and follow the split rules in §4.4.
-- Levels run from the target being 6 dB louder than each competing talker to 6 dB quieter.
-- Record whether the voices are similar in pitch, and report those scenes separately. Similar voices are the hardest.
-- `cocktail_turns` needs clips of about 10 s, since 3 s is too short for a change of talker.
+- Rivals are a separate `rival` kind of recording: one talker at a time, never a target, and following the split rules in §4.4. In a scene no two are the same person. They are also the voices in the babble.
+- `mix.snr_db` is the target against **each** rival, from 6 dB louder to 6 dB quieter. The manifest also holds the level against all of them together. Babble in `cocktail_around` is 10 dB below each rival.
+- Each voice's median pitch is measured from its recordings. Scenes where a target and a rival are under 4 semitones apart count as similar voices and are reported separately.
+- `cocktail_turns` lasts 10 s and has three turns of 2.4 to 4.1 s with 0.2 s between them. Either partner may start. Turns are cut from read speech, so they can begin or end in the middle of a word.
 
 **Limits to expect**
 
@@ -194,9 +200,20 @@ Record the source, license and hash for every file in `DATA_LICENSES.md`, and re
 - With two microphones, separating more than one competing talker by direction alone is hard.
 - HASPI measures how well the target's sound survives. It doesn't measure the confusion of hearing two understandable voices, so listening tests matter more here.
 
-**Scoring.** Report-only at first, outside `J`. Move these strata into fitness only if O2 is at least 0.05 above the best baseline on them (§8). That changes `J`, so decide it in M5b, before the long run, and rescore every baseline. After that, change it only between evolution campaigns.
+**Scoring: in fitness since 2026-12-23.** The rule was to move these strata into `J` only if O2 is at least 0.05 above the best baseline on them. They passed easily. Mean delta over no device, on 128 `screen` and 256 `rank` scenes, which have 4 and 12 target voices:
 
-**Work needed:** allow `kind = "speech"` as noise (`crosim gen` rejects it today), several targets in a scene, longer clips, and voice pitch in the source list.
+| Stratum | B2 | B5 | O2 | B2 on `rank` | B5 on `rank` | O2 on `rank` |
+|---|---|---|---|---|---|---|
+| `cocktail_deaf` | -0.068 | -0.049 | +0.218 | -0.061 | -0.052 | +0.196 |
+| `cocktail_good` | -0.010 | +0.003 | +0.237 | +0.027 | +0.020 | +0.242 |
+| `cocktail_around` | +0.003 | +0.006 | +0.152 | +0.011 | +0.008 | +0.219 |
+| `cocktail_turns` | -0.066 | -0.063 | +0.238 | -0.082 | -0.080 | +0.203 |
+
+- No real baseline helps by more than 0.03 anywhere, and plain CROS harms about 30% of scenes. B4 stays silent.
+- **O2 is a looser ceiling here than with babble.** It is told which voice is the target. A real algorithm must work that out, so expect less of this gain to be reachable.
+- Similar voices matter little to these baselines and only slightly to O2 (+0.203, against +0.226 for different voices), because none of them tells voices apart by pitch. They may matter more to algorithms that do.
+
+From here on, change `J` only between evolution campaigns.
 
 ### 4.7 Moving scenes and obstacles (planned for M5e)
 
@@ -442,11 +459,13 @@ With `u = clamp((J + 1) / 2, 0, 1)`:
 | Stage | Work | `combined_score` | Continue if |
 |---|---|---|---|
 | 1a | lint, build, gates | `0.0` on failure | all pass |
-| 1b | 63 scenes, HASPI | `0.10 + 0.20u` | `J >= -0.01` |
-| 2 | 49 scenes, HASPI | `0.40 + 0.20u` | `J >= 0` |
-| 3 | 252 scenes, HASPI | `0.70 + 0.30u` if it harms at most 15% of scenes, else `0.60 + 0.10u` | end |
+| 1b | 99 scenes, HASPI | `0.10 + 0.20u` | `J >= -0.01` |
+| 2 | 77 scenes, HASPI | `0.40 + 0.20u` | `J >= 0` |
+| 3 | 396 scenes, HASPI | `0.70 + 0.30u` if it harms at most 15% of scenes, else `0.60 + 0.10u` | end |
 
-Measured on 8 cores with 6 scoring processes: about 13 s, 11 s and 49 s, builds included. Unaided scores are cached. A candidate rejected in any stage scores 0, even if it passed earlier ones.
+**Near silence:** in any stage, a program that plays more than 20 dB below the deaf-side microphone and has `J < 0.01` stops there with `0.05 + 0.05u`, below every program that plays. Otherwise near-silent programs take over (§9.5). One that plays rarely but helps when it does passes, because its `J` is higher. `J` itself is unchanged, so mute is still 0 in every report.
+
+Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds included. That is three times as long as before the cocktail-party strata, mostly because of the 10 s scenes. Unaided scores are cached. A candidate rejected in any stage scores 0, even if it passed earlier ones.
 
 ### 7.4 Reported for every candidate
 
@@ -488,6 +507,8 @@ O1 and O2 cheat on purpose. They show how much improvement is available.
 | O2 | +0.176 | +0.194 | +0.018 (+0.006 to +0.029) |
 
 So where the microphones sit matters little to these algorithms, which only turn whole bands up or down. It may matter more to ones that use the timing between microphones.
+
+**Repeated with the cocktail-party strata in fitness, 2026-12-23: still go.** O2 is 0.200 above the retuned B4 (0.182 to 0.219) on 352 `screen` scenes. B4 is almost mute again, at `J = -0.003`. No setting of this gate beats silence, and the best one that plays a clear amount harms scenes for almost no gain.
 
 **Decided from the first results, 2026-12-22:**
 
@@ -591,7 +612,7 @@ Return short, useful text: compiler errors, the gate that failed, per-stratum de
 - Run 20 iterations first, then record cost per iteration and the share of candidates reaching each stage.
 - Set a spending limit with each provider. `max_total_tokens` is a soft limit that counts only the usage backends report.
 - **Pilot result, 2026-12-23:** $0.07 and 44 s per iteration with Claude Sonnet 5.6. Of 20 iterations, 19 gave a program, all 19 passed the gates, 3 reached stage 2 and 1 reached stage 3. At that rate 200 iterations cost about $15 and take about 2.5 hours, or more if better programs reach stage 3.
-- **No program beat silence,** and the best were almost silent. Mute scores 0.85, so near-silent programs outrank every useful one, and migration would spread them to all islands. Decide how to handle that before M5d (§13).
+- **No program beat silence,** and the best were almost silent. Mute scored 0.85, so near-silent programs outranked every useful one, and migration would have spread them to all islands. Fixed in M5b (§7.3).
 - Model output can't be reproduced. Save every prompt, response, program and score. Any program's *score* must be reproducible.
 
 ### 9.6 Tools and learned algorithms
@@ -709,6 +730,7 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 **M5b: Cocktail-party scenes**
 - The four strata in §4.6, with every baseline and O2 scored on them
 - *Done when:* the headroom on each stratum is written down, and moving them into fitness is decided yes or no
+- **Done 2026-12-23: yes, they are in fitness** (§4.6)
 
 **M5c: A learned baseline**
 - Weights file, training split, training script that can use a GPU, and B6 (§9.6)
@@ -716,9 +738,11 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 
 **M5d: Long evolution run**
 - 200 iterations, on the fitness decided in M5b, with web research on
+- Choose the starting programs first. B4 counts as almost silent and now scores 0.07 (§7.3), so it is a poor start for an island; the pilot's band-by-band programs or B6 may be better
 - *Done when:* the run finishes within budget, and its best program is scored on every stratum, cocktail-party ones included
 
 **M5e: Moving scenes and obstacles**
+- A head-direction input for algorithms, from a simulated compass and accelerometer (§13 question 4)
 - The four steps in §4.7, in order, starting with the late-reverberation test in §5.3
 - *Done when:* the tests in §5.3 pass, every baseline and the best evolved program are scored on the new scenes, and moving them into fitness is decided yes or no
 
@@ -740,10 +764,10 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 1. What are the Halo's real delay, clock speed, and bone-conduction response? How will bone conduction be measured? An ear simulator for headphones won't capture it.
 2. Do HASPI gains match what one-ear listeners report?
 3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
-4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope. Nick's Answer: Yes a compass and accelerometer can help choose the target. If the Halo does not have one, I will build the smart glasses solution that does have it.
+4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope. Nick's Answer: Yes a compass and accelerometer can help choose the target. If the Halo does not have one, I will build the smart glasses solution that does have it. **Next:** M5e gives algorithms the head's direction as an input, since it only matters once heads turn.
 5. How should the target rule in §4.6 work while the head is turning, or when the target walks out of the front 30°? This must be answered in M5e.
-6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets. Nick's Answer: I think we should allow a participant to use models or hardware to determine wo the right target is. For example if it can parse out the context of the sound to figure out if that person is talking to the listener. 
-7. How should evolution treat programs that are almost silent? They score near 0.85, above every program that does something useful but still harms some scenes (§9.5). Options: rank anything quieter than about -20 dB below stage 2, keep them out of migration, or change the fitness.
+6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets. Nick's Answer: I think we should allow a participant to use models or hardware to determine wo the right target is. For example if it can parse out the context of the sound to figure out if that person is talking to the listener. **Next:** §4.6 now scores whoever is talking to the listener, and facing them is only one clue. Testing context needs recordings of real conversations, and scenes where the person in front is not the target. No milestone has these yet.
+7. How should evolution treat programs that are almost silent? **Answered in M5b:** they rank below every program that plays, unless they gain something (§7.3).
 8. How should the gate measure delay for a program that is silent on every probe but plays in scenes? This must be closed before M5d.
 
 ---

@@ -56,6 +56,7 @@ fn source(path: &str, kind: &str, group: &str, split: Split) -> Source {
         split,
         sha256: format!("sha-{path}"),
         samples: 80_000,
+        pitch_hz: None,
     }
 }
 
@@ -251,6 +252,164 @@ fn bad_templates_are_rejected() {
     }
 }
 
+fn cocktail(name: &str) -> Template {
+    let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+    Template::load(&scenes.join(format!("{name}.toml"))).unwrap()
+}
+
+/// Four target talkers and five rivals, 1 semitone apart.
+fn voices() -> Vec<Source> {
+    let mut sources = vec![source("n.wav", "babble", "cafe", Split::Screen)];
+    for i in 0..9 {
+        let kind = if i < 4 { "speech" } else { "rival" };
+        let mut voice = source(&format!("v{i}.wav"), kind, &format!("v{i}"), Split::Screen);
+        voice.samples = 200_000;
+        voice.pitch_hz = Some(100.0 * 2f64.powf(f64::from(i) / 12.0));
+        sources.push(voice);
+    }
+    sources[0].samples = 200_000;
+    sources
+}
+
+/// The rule that says who the target is (SPEC §4.6), on either deaf side.
+#[test]
+fn rivals_keep_away_from_the_front_and_are_different_people() {
+    let sources = voices();
+    for name in [
+        "cocktail_deaf",
+        "cocktail_good",
+        "cocktail_around",
+        "cocktail_turns",
+    ] {
+        let mut counts = HashSet::new();
+        for (index, side) in (0..200).flat_map(|i| [(i, Side::Left), (i, Side::Right)]) {
+            let mut inputs = inputs(&sources);
+            inputs.deaf_side = Some(side);
+            let s = scene(&cocktail(name), index, &inputs);
+            let targets: Vec<_> = s.more_targets.iter().chain([&s.target]).collect();
+            assert!(targets.iter().all(|t| t.azimuth_deg.abs() <= 30.0));
+
+            let rivals: Vec<_> = s.noise.iter().filter(|n| n.kind == "rival").collect();
+            assert!(rivals.iter().all(|r| {
+                let toward_deaf = r.azimuth_deg * if side == Side::Left { 1.0 } else { -1.0 };
+                (60.0..=180.0).contains(&r.azimuth_deg.abs())
+                    && (name != "cocktail_deaf" || toward_deaf > 0.0)
+                    && (name != "cocktail_good" || toward_deaf < 0.0)
+            }));
+            let people: HashSet<&str> = rivals.iter().map(|r| r.path.as_str()).collect();
+            assert_eq!(people.len(), rivals.len());
+            assert!(targets.iter().all(|t| !people.contains(t.path.as_str())));
+            counts.insert(rivals.len());
+
+            let voice = |path: &str| path[1..2].parse::<i32>().unwrap();
+            let closest = targets
+                .iter()
+                .flat_map(|t| rivals.iter().map(|r| voice(&r.path) - voice(&t.path)))
+                .map(i32::abs)
+                .min();
+            assert_eq!(s.pitch_gap, closest.map(f64::from));
+        }
+        let expected = if name == "cocktail_around" { 3 } else { 1 };
+        assert_eq!(counts.len(), expected, "{name}");
+    }
+}
+
+/// `snr_db` is against all noise, but the template sets it against each rival.
+#[test]
+fn several_rivals_add_up() {
+    let sources = voices();
+    for index in 0..50 {
+        let s = scene(&cocktail("cocktail_around"), index, &inputs(&sources));
+        let rivals = s.noise.iter().filter(|n| n.kind == "rival").count() as f64;
+        assert!(
+            s.noise
+                .iter()
+                .all(|n| (n.kind == "babble") == (n.level_db == Some(-10.0)))
+        );
+        let total = 10.0 * (rivals + 3.0 * 0.1).log10();
+        assert!((s.rival_snr_db.unwrap() - s.snr_db - total).abs() < 0.0011);
+    }
+}
+
+#[test]
+fn partners_take_turns_and_carry_on_where_they_stopped() {
+    let sources = voices();
+    let mut starts_left = 0;
+    for index in 0..100 {
+        let s = scene(&cocktail("cocktail_turns"), index, &inputs(&sources));
+        let [second, third] = s.more_targets.as_slice() else {
+            panic!("{s:?}")
+        };
+        assert_eq!(s.target.path, third.path);
+        assert_ne!(s.target.path, second.path);
+        assert_eq!(s.target.position_m, third.position_m);
+        assert!(s.target.azimuth_deg * second.azimuth_deg < 0.0);
+        starts_left += usize::from(s.target.azimuth_deg > 0.0);
+
+        let spans = [&s.target, second, third].map(|t| t.span.unwrap());
+        assert_eq!((spans[0][0], spans[2][1]), (0, s.samples));
+        assert_eq!(spans[1][0] - spans[0][1], 3200);
+        assert!(
+            spans
+                .iter()
+                .all(|[a, b]| (36_000..70_000).contains(&(b - a)))
+        );
+        let first_turn = spans[0][1] - spans[0][0];
+        assert_eq!(third.start_sample, s.target.start_sample + first_turn);
+        assert!(third.start_sample + spans[2][1] - spans[2][0] <= 200_000);
+    }
+    assert!((30..70).contains(&starts_left), "{starts_left}");
+}
+
+#[test]
+fn a_rival_needs_a_rule_that_tells_it_from_the_target() {
+    let read = |name: &str| {
+        let scenes = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenes");
+        fs::read_to_string(scenes.join(format!("{name}.toml"))).unwrap()
+    };
+    for (name, from, to, expected) in [
+        (
+            "cocktail_deaf",
+            "[60.0, 120.0]",
+            "[50.0, 120.0]",
+            "60 degrees",
+        ),
+        (
+            "cocktail_deaf",
+            "[60.0, 120.0]",
+            "[-120.0, -60.0]",
+            "deaf side",
+        ),
+        (
+            "cocktail_deaf",
+            "\"cocktail_deaf\"",
+            "\"front_noise_deaf\"",
+            "ambiguous",
+        ),
+        ("cocktail_around", "[2, 4]", "[1, 1]", "several rivals"),
+        ("cocktail_around", "[2, 4]", "[4, 2]", "noise.count"),
+        (
+            "cocktail_turns",
+            "[-30.0, -10.0]",
+            "[-90.0, -10.0]",
+            "in front",
+        ),
+        ("cocktail_turns", "turns = 3", "turns = 1", "partner.turns"),
+    ] {
+        let text = read(name);
+        // The first is the azimuth of the target in some, so change only the last.
+        let at = text.rfind(from).unwrap();
+        let text = format!("{}{to}{}", &text[..at], &text[at + from.len()..]);
+        let error = Template::parse(&text).unwrap_err().to_string();
+        assert!(error.contains(expected), "{to}: {error}");
+    }
+
+    let mut sources = voices();
+    sources.iter_mut().for_each(|s| s.pitch_hz = None);
+    let error = generate(&cocktail("cocktail_deaf"), 0, &inputs(&sources)).unwrap_err();
+    assert!(error.to_string().contains("no pitch_hz"), "{error}");
+}
+
 #[test]
 fn counts_are_shared_evenly() {
     let shares: Vec<usize> = (0..7).map(|i| share(64, 7, i)).collect();
@@ -263,14 +422,22 @@ struct Data(tempfile::TempDir);
 impl Data {
     fn new() -> Self {
         let data = Self(tempfile::tempdir().unwrap());
-        for (seed, name) in ["a", "b", "n"].into_iter().enumerate() {
+        for (seed, name) in ["a", "b", "c", "n", "r1", "r2", "r3", "r4"]
+            .into_iter()
+            .enumerate()
+        {
             data.wav(name, seed as i16, 16_000);
         }
         fs::write(data.path("head.sofa"), "stand-in").unwrap();
         data.catalog(&[
             ("a", "speech", "talker-a", "screen"),
             ("b", "speech", "talker-b", "rank"),
+            ("c", "speech", "talker-c", "screen"),
             ("n", "babble", "cafe", "screen"),
+            ("r1", "rival", "rival-1", "screen"),
+            ("r2", "rival", "rival-2", "screen"),
+            ("r3", "rival", "rival-3", "screen"),
+            ("r4", "rival", "rival-4", "screen"),
         ]);
         data
     }
@@ -288,7 +455,7 @@ impl Data {
         };
         let path = self.path(&format!("{name}.wav"));
         let mut writer = hound::WavWriter::create(path, spec).unwrap();
-        for _ in 0..80_000 {
+        for _ in 0..160_000 {
             writer.write_sample(value).unwrap();
         }
         writer.finalize().unwrap();
@@ -300,7 +467,7 @@ impl Data {
             .map(|(name, kind, group, split)| {
                 format!(
                     "[[source]]\npath = \"{name}.wav\"\nkind = \"{kind}\"\n\
-                     groups = [\"{group}\"]\nsplit = \"{split}\"\n"
+                     groups = [\"{group}\"]\nsplit = \"{split}\"\npitch_hz = 120.0\n"
                 )
             })
             .collect();
@@ -319,7 +486,7 @@ impl Data {
             .collect();
         templates.sort();
         Command::new(env!("CARGO_BIN_EXE_crosim"))
-            .args(["gen", "--split", "screen", "--count", "64"])
+            .args(["gen", "--split", "screen", "--count", "99"])
             .arg("--sources")
             .arg(self.path("sources.toml"))
             .arg("--head")
@@ -342,14 +509,14 @@ fn checked_in_templates_cover_every_stratum_and_repeat_exactly() {
         assert!(output.status.success(), "{output:?}");
         // The templates promise that nothing is squeezed to fit the room.
         let log = String::from_utf8(output.stdout).unwrap();
-        assert_eq!(log.matches("100% of draws fit").count(), 7, "{log}");
+        assert_eq!(log.matches("100% of draws fit").count(), 11, "{log}");
     }
 
     let text = fs::read_to_string(data.path("one.jsonl")).unwrap();
     assert_eq!(text, fs::read_to_string(data.path("two.jsonl")).unwrap());
 
     let lines: HashSet<&str> = text.lines().collect();
-    assert_eq!(lines.len(), 64);
+    assert_eq!(lines.len(), 99);
     let strata: HashSet<String> = lines
         .iter()
         .map(|line| {
@@ -357,7 +524,7 @@ fn checked_in_templates_cover_every_stratum_and_repeat_exactly() {
             scene["stratum"].to_string()
         })
         .collect();
-    assert_eq!(strata.len(), 7);
+    assert_eq!(strata.len(), 11);
 }
 
 #[test]

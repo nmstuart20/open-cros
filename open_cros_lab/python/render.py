@@ -31,6 +31,7 @@ RENDERER_VERSION = 2
 
 FS = 16_000
 P_REF = 20e-6  # pascals at 0 dB SPL
+FADE = FS // 100  # 10 ms, at each end of a turn
 SPEED_OF_SOUND = pra.constants.get("c")
 FRAC_DELAY = pra.constants.get("frac_delay_length")
 LUT_GRANULARITY = pra.constants.get("sinc_lut_granularity")
@@ -168,6 +169,19 @@ def room_responses(head, room_m, absorption, max_order, listener, source, longes
     return responses, arrival
 
 
+def one_turn(audio, placed, samples):
+    """The part of a recording that is heard in the scene when its talker has only one
+    turn, `placed["span"]`, with short fades so that it doesn't click."""
+    begin, end = placed["span"]
+    turn = np.zeros(samples)
+    start = placed["start_sample"]
+    turn[begin:end] = audio[start : start + end - begin]
+    fade = np.sin(np.linspace(0, np.pi / 2, FADE)) ** 2
+    turn[begin : begin + FADE] *= fade
+    turn[end - FADE : end] *= fade[::-1]
+    return turn
+
+
 def read_source(root, placed):
     data = (root / placed["path"]).read_bytes()
     if sha256(data) != placed["sha256"]:
@@ -186,9 +200,12 @@ def render(scene, root, head, mics):
 
     def play(placed):
         """Sound at the ears as `[left, right, center]` and at the microphones, with
-        the talk before the scene starts still ringing in the room."""
+        the talk before the scene starts still ringing in the room. Also returns the
+        dry sound, delayed to line up with the direct sound at the good ear."""
         audio = read_source(root, placed)
         start = placed["start_sample"]
+        if "span" in placed:
+            audio, start = one_turn(audio, placed, samples), 0
 
         def heard_by(responses):
             before = min(start, responses.shape[-1])
@@ -200,38 +217,39 @@ def render(scene, root, head, mics):
         place = {"source": placed["position_m"], "longest_s": scene["rt60_s"]}
         responses, arrival = room_responses(head, *room, **place)
         at_ears = heard_by(responses)
-        if mics is head:
-            return audio, at_ears, at_ears, arrival
-        return (
-            audio,
-            at_ears,
-            heard_by(room_responses(mics, *room, **place)[0]),
-            arrival,
-        )
+        at_mics = at_ears
+        if mics is not head:
+            at_mics = heard_by(room_responses(mics, *room, **place)[0])
+
+        first = start - arrival[good]
+        dry = np.zeros(samples)
+        dry[max(0, -first) :] = audio[max(0, first) : first + samples]
+        return at_ears, at_mics, dry
 
     pressure = P_REF * 10 ** (scene["target_level_db_spl"] / 20)
     left_is_deaf = scene["deaf_side"] == "left"
     deaf, good, center = (0, 1, 2) if left_is_deaf else (1, 0, 2)
 
-    # Levels are set at the center of the head, so they don't depend on `mics`.
-    dry, target, target_at_mics, arrival = play(scene["target"])
-    gain = pressure / rms(target[center])
-    target, target_at_mics = target * gain, target_at_mics * gain
+    # Levels are set at the center of the head, so they don't depend on `mics`. Each
+    # talker has the target level during their own turns.
+    target, target_at_mics = np.zeros((3, samples)), np.zeros((3, samples))
+    ref = np.zeros(samples)
+    for placed in [scene["target"], *scene.get("more_targets", [])]:
+        at_ears, at_mics, dry = play(placed)
+        talking = slice(*placed.get("span", [0, samples]))
+        gain = pressure / rms(at_ears[center, talking])
+        target += at_ears * gain
+        target_at_mics += at_mics * gain
+        ref += dry * (pressure / rms(dry[talking]))
 
-    noise, noise_at_mics = np.zeros_like(target), np.zeros_like(target)
+    noise, noise_at_mics = np.zeros((3, samples)), np.zeros((3, samples))
     for placed in scene["noise"]:
-        _, at_ears, at_mics, _ = play(placed)
-        level = rms(at_ears[center])
+        at_ears, at_mics, _ = play(placed)
+        level = rms(at_ears[center]) / 10 ** (placed.get("level_db", 0.0) / 20)
         noise += at_ears / level
         noise_at_mics += at_mics / level
     gain = pressure / rms(noise[center])
     noise, noise_at_mics = noise * gain, noise_at_mics * gain
-
-    # Dry speech, delayed to line up with the direct sound at the good ear.
-    first = scene["target"]["start_sample"] - arrival[good]
-    ref = np.zeros(samples)
-    ref[max(0, -first) :] = dry[max(0, first) : first + samples]
-    ref *= pressure / rms(ref)
 
     stems = {
         "target_ear_good": target[good],

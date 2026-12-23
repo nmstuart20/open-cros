@@ -6,6 +6,7 @@
 //! kind = "speech"                 # or a noise kind, such as "babble"
 //! groups = ["librispeech-1089"]   # every talker or recording heard in it
 //! split = "screen"
+//! pitch_hz = 118.5                # median voice pitch; for single talkers only
 //! ```
 
 use std::{
@@ -43,6 +44,7 @@ struct Entry {
     kind: String,
     groups: Vec<String>,
     split: Split,
+    pitch_hz: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -53,6 +55,7 @@ pub struct Source {
     pub split: Split,
     pub sha256: String,
     pub samples: u64,
+    pub pitch_hz: Option<f64>,
 }
 
 /// Reads the catalog and every file in it. Fails if two splits share a talker,
@@ -94,6 +97,7 @@ fn read_source(root: &Path, entry: Entry) -> Result<Source> {
         kind: entry.kind,
         groups: entry.groups,
         split: entry.split,
+        pitch_hz: entry.pitch_hz,
     })
 }
 

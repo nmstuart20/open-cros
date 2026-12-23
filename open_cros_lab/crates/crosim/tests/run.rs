@@ -41,6 +41,7 @@ impl Rendered {
             split: Split::Screen,
             sha256: String::new(),
             samples: 80_000,
+            pitch_hz: None,
         };
         let sources = [source("speech"), source("babble")];
         let inputs = Inputs {

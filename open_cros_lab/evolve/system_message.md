@@ -20,13 +20,16 @@ deaf-side mic (`x.deaf`), and returns sound that is ADDED to the good ear.
 
 # The score
 
-HASPI predicts how well speech is understood, from 0 to 1. For each 3 second scene, delta is
+HASPI predicts how well the target's speech is understood, from 0 to 1. For each scene, delta is
 the score with your algorithm minus the score without a device.
 
-    J = (mean delta over the seven situations) - 0.5 * (mean loss over the worst 10% of scenes)
+    J = (mean delta over the eleven situations) - 0.5 * (mean loss over the worst 10% of scenes)
 
-Higher is better, and mute is J = 0. A finished algorithm may also make at most 15% of scenes
-worse by more than 0.05. The situations are named target first, then noise:
+Higher is better, and mute is J = 0. But a program that plays more than 20 dB below the
+deaf-side mic and has a J under 0.01 ranks below every program that plays. A finished algorithm
+may also make at most 15% of scenes worse by more than 0.05.
+
+In seven situations the noise is babble, a blur of many voices. They are named target first:
 
 - good_noise_deaf: talker on the good side, babble on the deaf side. Playing the deaf side hurts.
 - deaf_noise_good: talker on the deaf side, babble on the good side. The largest gains are here.
@@ -35,11 +38,20 @@ worse by more than 0.05. The situations are named target first, then noise:
 - deaf_quiet: talker on the deaf side, little noise.
 - front_quiet: talker in front, little noise. Little to gain, easy to do harm.
 
-Noise is babble from several talkers. The algorithm is never told the situation.
+In the other four, single rival talkers compete with the target. In these the listener faces
+the people talking to them: targets are within 30 degrees of the front and rivals at least 60
+degrees from it. The algorithm has to tell them apart, and direction is the best clue:
 
-What is known so far: plain CROS (play the deaf side always) scores J = -0.20. A perfect
-switch that turns it on only in scenes where it helps gains +0.04. An ideal time-frequency
-filter gains +0.18. So most of the possible gain is in cleaning the sound moment by moment
+- cocktail_deaf, cocktail_good: target in front, one rival on the deaf or the good side.
+- cocktail_around: target in front, 2 to 4 rivals from the sides and behind, over quiet babble.
+- cocktail_turns: 10 seconds. Two targets, front left and front right, take turns while one
+  rival talks to the side or behind.
+
+Scenes last 3 seconds unless noted. The algorithm is never told the situation.
+
+What is known so far: plain CROS (play the deaf side always) scores J = -0.17. A perfect
+switch that turns it on only in scenes where it helps gains +0.03. An ideal time-frequency
+filter gains +0.20. So most of the possible gain is in cleaning the sound moment by moment
 and band by band, using both mics, and not in one overall gain.
 
 # Rules

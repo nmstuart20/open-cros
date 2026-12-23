@@ -200,6 +200,45 @@ def test_level_and_snr(head, sources):
         np.testing.assert_allclose(louder[name], stems[name] * 10**0.5, rtol=1e-9)
 
 
+def test_partners_take_turns(head, sources):
+    """Each turn is heard only in its own span, at the target level, and the reference
+    follows from one talker to the next."""
+    s = scene(sources, target=20, rt60_s=0.2)
+    s["target"]["span"] = [0, 7000]
+    s["more_targets"] = [placed(sources, "babble", -20) | {"span": [8000, FS]}]
+    stems = render.render(s, sources, head, head)
+    for span in [slice(0, 7000), slice(8000, FS)]:
+        ear, ref = stems["target_ear_good"][span], stems["ref"][span]
+        assert spl(ref) == pytest.approx(65, abs=0.1)
+        assert spl(ear) == pytest.approx(65, abs=4)
+        lag = np.argmax(np.abs(correlate(ear, ref))) - (len(ref) - 1)
+        assert abs(lag) <= 2
+    # The pause holds only the room's echo of the first turn.
+    assert (stems["ref"][7100:8000] == 0).all()
+
+    first = render.render(
+        {k: v for k, v in s.items() if k != "more_targets"}, sources, head, head
+    )
+    np.testing.assert_allclose(
+        first["target_ear_good"][:8000], stems["target_ear_good"][:8000], atol=1e-12
+    )
+
+
+def test_noise_sources_can_differ_in_level(head, sources):
+    s = scene(sources, noise=[90.0, -90.0])
+    loud, quiet = (
+        render.render(scene(sources, noise=[a]), sources, head, head)
+        for a in [90.0, -90.0]
+    )
+    # The two sources start at different places in the recording.
+    s["noise"][1]["start_sample"] = 0
+    s["noise"][1]["level_db"] = -10.0
+    both = render.render(s, sources, head, head)["noise_mic_deaf"]
+    loud, quiet = loud["noise_mic_deaf"], quiet["noise_mic_deaf"]
+    gains = np.linalg.lstsq(np.stack([loud, quiet], axis=-1), both)[0]
+    assert db(gains[1] / gains[0]) == pytest.approx(-10, abs=1e-6)
+
+
 @pytest.mark.parametrize("azimuth", [-90.0, 0.0, 90.0])
 @pytest.mark.parametrize("start", [0, FS])
 def test_ref_lines_up_with_the_good_ear(head, sources, azimuth, start):

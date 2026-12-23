@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from headroom import STRATA, deltas_by_stratum, draw, overall
+from headroom import STRATA, by_similarity, deltas_by_stratum, draw, overall
 
 
 def test_deltas_are_paired_by_scene(tmp_path):
@@ -22,8 +22,29 @@ def test_deltas_are_paired_by_scene(tmp_path):
     deltas = deltas_by_stratum(scenes, tmp_path / "ours", tmp_path / "theirs")
     assert list(deltas) == list(STRATA)
     np.testing.assert_allclose(
-        np.concatenate(list(deltas.values())), 0.01 * np.arange(14)
+        np.concatenate(list(deltas.values())), 0.01 * np.arange(2 * len(STRATA))
     )
+
+
+def test_similar_voices_are_reported_separately(tmp_path):
+    lines = [
+        json.dumps({"stratum": "cocktail_deaf", "pitch_gap": gap})
+        for gap in [0.5, 3.9, 4.0, 12.0]
+    ]
+    # Babble has no pitch, so it counts as neither.
+    lines.append(json.dumps({"stratum": "front_diffuse"}))
+    scenes = tmp_path / "scenes.jsonl"
+    scenes.write_text("\n".join(lines) + "\n")
+    hashes = [hashlib.sha256(line.encode()).hexdigest() for line in lines]
+    for run, step in [("ours", 0.1), ("theirs", 0.0)]:
+        (tmp_path / run).mkdir()
+        scores = {h: {"haspi": step * i} for i, h in enumerate(hashes)}
+        text = json.dumps({"scenes": scores})
+        (tmp_path / run / "scores.json").write_text(text)
+
+    similar, different = by_similarity(scenes, tmp_path / "ours", tmp_path / "theirs")
+    np.testing.assert_allclose(similar, [0.0, 0.1])
+    np.testing.assert_allclose(different, [0.2, 0.3])
 
 
 def test_strata_count_equally_and_the_interval_covers_the_truth():

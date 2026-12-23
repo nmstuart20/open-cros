@@ -41,7 +41,7 @@ LEAST_GAIN_DB = -30.0
 @dataclass(frozen=True)
 class Stage:
     split: str
-    # Scenes from each of the seven templates.
+    # Scenes from each template.
     per_template: int
     # Scores run from `base` to `base + width`. Later stages always score higher.
     base: float
@@ -60,9 +60,21 @@ STAGES = [
 # of the last two stages.
 HARMFUL_BASE, HARMFUL_WIDTH = 0.60, 0.10
 
+# Silence has a J of 0, which is hard to beat, so nearly silent programs would take over.
+# Below this level, a program that doesn't gain anything either ranks below all others.
+QUIET_DB = -20.0
+QUIET_NEEDS_J = 0.01
+QUIET_BASE, QUIET_WIDTH = 0.05, 0.05
 
-def combined_score(stage, j, harm_rate):
+
+def is_idle(j, mean_gain_db):
+    return mean_gain_db < QUIET_DB and j < QUIET_NEEDS_J
+
+
+def combined_score(stage, j, harm_rate, mean_gain_db):
     u = min(max((j + 1) / 2, 0.0), 1.0)
+    if is_idle(j, mean_gain_db):
+        return QUIET_BASE + QUIET_WIDTH * u
     if stage is STAGES[-1] and harm_rate > HARM_LIMIT:
         return HARMFUL_BASE + HARMFUL_WIDTH * u
     return stage.base + stage.width * u
@@ -99,7 +111,12 @@ def feedback(stage, haspi, facts, score):
         f"Mean improvement {haspi['mean_delta']:+.4f}",
         f"{haspi['harm_rate']:.0%} of scenes made worse (limit {HARM_LIMIT:.0%})",
     ]
-    if haspi["j"] < stage.needed:
+    if is_idle(haspi["j"], facts["mean_gain_db"]):
+        lines.append(
+            f"Stopped here: almost silent (under {QUIET_DB:.0f} dB) and gains nothing, "
+            "which ranks below every program that plays"
+        )
+    elif haspi["j"] < stage.needed:
         lines.append(f"Stopped here: the next stage needs J of {stage.needed:+.2f}")
     lines += ["", "Mean improvement by situation:"]
     lines += [f"  {s['stratum']}: {s['delta']:+.4f}" for s in haspi["strata"]]
@@ -142,7 +159,10 @@ def assess(source, run):
                 stages.append({"split": stage.split, "rejected": text})
                 break
             haspi = results["haspi"]
-            score = combined_score(stage, haspi["j"], haspi["harm_rate"])
+            idle = is_idle(haspi["j"], facts["mean_gain_db"])
+            score = combined_score(
+                stage, haspi["j"], haspi["harm_rate"], facts["mean_gain_db"]
+            )
             metrics |= {
                 "combined_score": score,
                 "log2_instructions": max(
@@ -160,7 +180,7 @@ def assess(source, run):
             stages.append(
                 {"split": stage.split, "seconds": seconds, "haspi": haspi} | facts
             )
-            if haspi["j"] < stage.needed:
+            if idle or haspi["j"] < stage.needed:
                 break
     return metrics, text, stages
 

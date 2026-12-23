@@ -4,7 +4,7 @@
 //! including the hash of each input file. The scene hash is the SHA-256 of that
 //! line, so changing any input changes the hash.
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use rand_chacha::{
     ChaCha8Rng,
     rand_core::{Rng, SeedableRng},
@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     catalog::{Source, Split, sha256_hex},
-    template::{Point, Range, SPEECH, Side, Stratum, Template},
+    template::{Point, RIVAL, Range, SPEECH, Side, Stratum, Template},
 };
 
 /// Raise this whenever the renderer would produce different audio from the same
@@ -25,6 +25,11 @@ pub const RENDERER_VERSION: u32 = 2;
 const WALL_MARGIN_M: f64 = 0.2;
 
 const MAX_DRAWS: usize = 10_000;
+
+/// Silence between two turns of a conversation.
+const TURN_GAP_S: f64 = 0.2;
+/// The longest turn may be this many times as long as the shortest.
+const TURN_SPREAD: f64 = 1.5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -47,9 +52,19 @@ pub struct Manifest {
     pub room_m: Point,
     pub rt60_s: f64,
     pub target: Placed,
+    /// Later turns of the same conversation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_targets: Vec<Placed>,
     pub target_level_db_spl: f64,
     pub noise: Vec<Placed>,
+    /// Target against all noise together.
     pub snr_db: f64,
+    /// Target against each rival talker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rival_snr_db: Option<f64>,
+    /// Between the most similar target and rival voices, in semitones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pitch_gap: Option<f64>,
 }
 
 /// One recording at one place in the room.
@@ -63,6 +78,13 @@ pub struct Placed {
     pub azimuth_deg: f64,
     pub distance_m: f64,
     pub position_m: Point,
+    /// The part of the scene in which it is heard, `[first, end]` in samples. The whole
+    /// scene if missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<[u64; 2]>,
+    /// Level compared with the other noise sources. 0 if missing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level_db: Option<f64>,
 }
 
 impl Manifest {
@@ -107,41 +129,88 @@ pub fn generate(template: &Template, index: usize, inputs: &Inputs) -> Result<(M
     };
 
     let samples = (template.duration_s * f64::from(template.sample_rate)).round() as u64;
-    let mut pick = |kind: &str, avoid: &[String], place: &Place| -> Result<(Placed, Vec<String>)> {
+    // Draws a recording of `length` samples of `kind` from none of the `avoid` groups.
+    let mut pick = |kind: &str, avoid: &[String], length: u64, place: &Place| -> Result<_> {
         let choices: Vec<&Source> = inputs
             .sources
             .iter()
-            .filter(|s| s.split == inputs.split && s.kind == kind && s.samples >= samples)
+            .filter(|s| s.split == inputs.split && s.kind == kind && s.samples >= length)
             .filter(|s| !s.groups.iter().any(|g| avoid.contains(g)))
             .collect();
         ensure!(
             !choices.is_empty(),
-            "template {}: no `{kind}` source in split {:?} is at least {} s long",
+            "template {}: no `{kind}` source in split {:?} is at least {} s long and unused",
             template.name,
             inputs.split,
-            template.duration_s
+            length as f64 / f64::from(template.sample_rate)
         );
         let source = choices[below(&mut rng, choices.len() as u64) as usize];
-        let placed = Placed {
-            kind: kind.to_owned(),
-            path: source.path.clone(),
-            sha256: source.sha256.clone(),
-            start_sample: below(&mut rng, source.samples - samples + 1),
-            azimuth_deg: place.azimuth_deg,
-            distance_m: place.distance_m,
-            position_m: place.position_m,
-        };
-        Ok((placed, source.groups.clone()))
+        let start = below(&mut rng, source.samples - length + 1);
+        Ok((place.with(kind, source, start), source))
     };
 
     // The target talker must not also be heard in the noise.
-    let (target, talkers) = pick(SPEECH, &[], &layout.target)?;
-    let noise = template
-        .noise
-        .iter()
-        .zip(&layout.noise)
-        .map(|(noise, place)| Ok(pick(&noise.kind, &talkers, place)?.0))
-        .collect::<Result<_>>()?;
+    let spans = &layout.turns;
+    let mut voices = Vec::new();
+    let mut targets: Vec<Placed> = Vec::new();
+    if let Some(partner) = &layout.partner {
+        let mut talkers: Vec<String> = Vec::new();
+        for (talker, place) in [&layout.target, partner].into_iter().enumerate() {
+            let mine = || spans.iter().skip(talker).step_by(2);
+            let length = mine().map(|[first, end]| end - first).sum();
+            let (first, source) = pick(SPEECH, &talkers, length, place)?;
+            talkers.extend(source.groups.iter().cloned());
+            voices.push(source);
+            // Each turn goes on where the talker's last one stopped.
+            let mut start = first.start_sample;
+            for &[begin, end] in mine() {
+                targets.push(Placed {
+                    start_sample: start,
+                    span: Some([begin, end]),
+                    ..first.clone()
+                });
+                start += end - begin;
+            }
+        }
+        targets.sort_by_key(|t| t.span);
+    } else {
+        let (target, source) = pick(SPEECH, &[], samples, &layout.target)?;
+        voices.push(source);
+        targets.push(target);
+    }
+    let talkers: Vec<String> = voices.iter().flat_map(|s| s.groups.clone()).collect();
+
+    let mut taken = talkers.clone();
+    let mut rivals = Vec::new();
+    let mut noise = Vec::new();
+    for (index, place) in &layout.noise {
+        let like = &template.noise[*index];
+        let avoid = if like.kind == RIVAL { &taken } else { &talkers };
+        let (mut placed, source) = pick(&like.kind, avoid, samples, place)?;
+        placed.level_db = like.level_db;
+        if like.kind == RIVAL {
+            taken.extend(source.groups.iter().cloned());
+            rivals.push(source);
+        }
+        noise.push(placed);
+    }
+
+    let target_level_db_spl = uniform(&mut rng, template.target.level_db_spl);
+    let drawn_snr_db = uniform(&mut rng, template.mix.snr_db);
+    let (snr_db, rival_snr_db) = if rivals.is_empty() {
+        (drawn_snr_db, None)
+    } else {
+        // Every noise source as power, where a rival is 1.
+        let level = |placed: &Placed| placed.level_db.unwrap_or(0.0);
+        let rival_db = noise.iter().find(|n| n.kind == RIVAL).map_or(0.0, level);
+        let power = |n: &Placed| libm::pow(10.0, (level(n) - rival_db) / 10.0);
+        let total: f64 = noise.iter().map(power).sum();
+        (
+            round(drawn_snr_db - 10.0 * libm::log10(total)),
+            Some(drawn_snr_db),
+        )
+    };
+    let mut targets = targets.into_iter();
 
     let manifest = Manifest {
         schema: 2,
@@ -159,12 +228,31 @@ pub fn generate(template: &Template, index: usize, inputs: &Inputs) -> Result<(M
         listener_m: layout.listener_m,
         room_m: layout.room_m,
         rt60_s: layout.rt60_s,
-        target,
-        target_level_db_spl: uniform(&mut rng, template.target.level_db_spl),
+        target: targets.next().expect("there is always a target"),
+        more_targets: targets.collect(),
+        target_level_db_spl,
         noise,
-        snr_db: uniform(&mut rng, template.mix.snr_db),
+        snr_db,
+        rival_snr_db,
+        pitch_gap: pitch_gap(&voices, &rivals)?,
     };
     Ok((manifest, draws))
+}
+
+/// Semitones between the most similar target and rival voices, if there are rivals.
+fn pitch_gap(targets: &[&Source], rivals: &[&Source]) -> Result<Option<f64>> {
+    let mut smallest: Option<f64> = None;
+    for target in targets.iter().filter(|_| !rivals.is_empty()) {
+        for rival in rivals {
+            let pitch = |s: &Source| {
+                s.pitch_hz
+                    .with_context(|| format!("{}: no pitch_hz", s.path))
+            };
+            let gap = (12.0 * libm::log2(pitch(target)? / pitch(rival)?)).abs();
+            smallest = Some(smallest.map_or(gap, |s| s.min(gap)));
+        }
+    }
+    Ok(smallest.map(round))
 }
 
 /// Splits `total` scenes across templates as evenly as possible.
@@ -177,13 +265,33 @@ struct Layout {
     rt60_s: f64,
     listener_m: Point,
     target: Place,
-    noise: Vec<Place>,
+    partner: Option<Place>,
+    /// When each turn is, as `[first, end]` in samples. Empty without a partner.
+    turns: Vec<[u64; 2]>,
+    /// Each with the index of its `[[noise]]`.
+    noise: Vec<(usize, Place)>,
 }
 
 struct Place {
     azimuth_deg: f64,
     distance_m: f64,
     position_m: Point,
+}
+
+impl Place {
+    fn with(&self, kind: &str, source: &Source, start_sample: u64) -> Placed {
+        Placed {
+            kind: kind.to_owned(),
+            path: source.path.clone(),
+            sha256: source.sha256.clone(),
+            start_sample,
+            azimuth_deg: self.azimuth_deg,
+            distance_m: self.distance_m,
+            position_m: self.position_m,
+            span: None,
+            level_db: None,
+        }
+    }
 }
 
 impl Layout {
@@ -201,9 +309,14 @@ impl Layout {
             listener_m[1] = round(room_m[1] - listener_m[1]);
         }
 
-        let mut place = |azimuth: Range, distance: Range| {
+        let place = |rng: &mut ChaCha8Rng, azimuth: Range, distance: Range| {
             let azimuth = uniform(rng, azimuth);
-            let azimuth_deg = if mirror { -azimuth } else { azimuth };
+            let azimuth = if mirror { -azimuth } else { azimuth };
+            let azimuth_deg = match azimuth {
+                a if a > 180.0 => round(a - 360.0),
+                a if a < -180.0 => round(a + 360.0),
+                a => a,
+            };
             let distance_m = uniform(rng, distance);
             // `libm` gives the same digits on every platform; `f64::sin` may not.
             let radians = azimuth_deg.to_radians();
@@ -217,27 +330,71 @@ impl Layout {
                 ],
             }
         };
-        let target = place(template.target.azimuth_deg, template.target.distance_m);
-        let noise: Vec<Place> = template
-            .noise
-            .iter()
-            .map(|n| place(n.azimuth_deg, n.distance_m))
-            .collect();
+        let mut target = place(rng, template.target.azimuth_deg, template.target.distance_m);
+        let mut partner = None;
+        let mut turns = Vec::new();
+        if let Some(p) = &template.target.partner {
+            let mut other = place(rng, p.azimuth_deg, p.distance_m);
+            if below(rng, 2) == 1 {
+                std::mem::swap(&mut target, &mut other);
+            }
+            partner = Some(other);
+            turns = draw_turns(template, p.turns, rng);
+        }
+        let mut noise = Vec::new();
+        for (index, n) in template.noise.iter().enumerate() {
+            let count = match n.count {
+                Some([fewest, most]) => fewest + below(rng, (most - fewest + 1) as u64) as usize,
+                None => 1,
+            };
+            let [low, high] = n.azimuth_deg;
+            let width = (high - low) / count as f64;
+            for i in 0..count {
+                let part = match count {
+                    1 => n.azimuth_deg,
+                    _ => [low + width * i as f64, low + width * (i + 1) as f64],
+                };
+                noise.push((index, place(rng, part, n.distance_m)));
+            }
+        }
 
         let inside =
             |p: &Point| (0..3).all(|i| p[i] >= WALL_MARGIN_M && p[i] <= room_m[i] - WALL_MARGIN_M);
         let fits = inside(&listener_m)
             && inside(&target.position_m)
-            && noise.iter().all(|n| inside(&n.position_m))
+            && partner.iter().all(|p| inside(&p.position_m))
+            && noise.iter().all(|(_, n)| inside(&n.position_m))
             && sabine_absorption(room_m, rt60_s) <= 1.0;
         fits.then_some(Self {
             room_m,
             rt60_s,
             listener_m,
             target,
+            partner,
+            turns,
             noise,
         })
     }
+}
+
+/// Fills the scene with turns of different lengths, with a short pause between them.
+fn draw_turns(template: &Template, count: usize, rng: &mut ChaCha8Rng) -> Vec<[u64; 2]> {
+    let shares: Vec<f64> = (0..count)
+        .map(|_| uniform(rng, [1.0, TURN_SPREAD]))
+        .collect();
+    let speech_s = template.duration_s - TURN_GAP_S * (count - 1) as f64;
+    let seconds_per_share = speech_s / shares.iter().sum::<f64>();
+    let sample = |s: f64| (s * f64::from(template.sample_rate)).round() as u64;
+    let mut start = 0.0;
+    shares
+        .iter()
+        .map(|share| {
+            let end = start + share * seconds_per_share;
+            let turn = [sample(start), sample(end)];
+            start = end + TURN_GAP_S;
+            turn
+        })
+        .collect()
 }
 
 /// Wall absorption needed for a reverberation time. Above 1 is impossible, and

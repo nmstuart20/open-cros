@@ -6,6 +6,7 @@ requires-python = "==3.13.*"
 # RENDERER_VERSION in crates/crosim/src/scene.rs and in render.py.
 # NumPy and SciPy are versions that also resolve with openevolve.
 dependencies = [
+    "librosa==1.1.0",
     "matplotlib==3.11.2",
     "netCDF4==1.7.6",
     "numpy==2.5.5",

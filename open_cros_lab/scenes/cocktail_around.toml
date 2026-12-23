@@ -1,0 +1,39 @@
+# A busy table: several others talk, over quiet babble (SPEC §4.6).
+schema = 1
+name = "cocktail-around"
+seed = 2003
+count = 32
+duration_s = 3.0
+sample_rate = 16000
+
+# The same room and listener as the main templates.
+[listener]
+deaf_side = "left"
+position_m = [2.5, 2.5, 1.2]
+
+[room]
+size_m = { min = [5.0, 5.0, 2.5], max = [9.0, 7.0, 3.5] }
+rt60_s = [0.25, 0.8]
+
+[target]
+stratum = "cocktail_around"
+azimuth_deg = [-30.0, 30.0]
+distance_m = [0.8, 2.0]
+level_db_spl = [60.0, 68.0]
+
+[[noise]]
+kind = "rival"
+azimuth_deg = [60.0, 300.0] # all the way around behind
+distance_m = [1.0, 2.2]
+count = [2, 4]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [60.0, 300.0]
+distance_m = [1.0, 2.2]
+count = [3, 3]
+level_db = -10.0 # compared with each rival
+
+# Against each rival, not all of them together.
+[mix]
+snr_db = [-6.0, 6.0]
