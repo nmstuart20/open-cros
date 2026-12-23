@@ -1,0 +1,21 @@
+[project]
+name = "open-cros-sim"
+version = "0.1.0"
+requires-python = "==3.13.*"
+# Exact pins: a different version can change the audio. If one changes, raise
+# RENDERER_VERSION in crates/crosim/src/scene.rs and in render.py.
+# NumPy and SciPy are versions that also resolve with the M3 and M5 packages
+# (pyclarity 0.9.0, pystoi 0.4.1, openevolve 0.4.1).
+dependencies = [
+    "numpy==2.5.5",
+    "pyroomacoustics==0.11.1",
+    "python-sofa==0.2.0",
+    "scipy==1.18.1",
+    "soundfile==0.14.0",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.uv]
+package = false

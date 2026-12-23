@@ -174,6 +174,8 @@ Record the source, license and hash for every file in `DATA_LICENSES.md`, and re
 - **Room:** Pyroomacoustics `ShoeBox`, image-source method. Ray tracing is off in v1 so output is repeatable.
 - **Head:** `MeasuredDirectivityFile` with the MIT KEMAR SOFA file. Needs the extra package `python-sofa`. The file must be vendored, since the package may try to download it. **[CHECKED]** Free to use with citation.
 - **Left/right check:** a test must confirm that a source on the left is louder in the left channel. The SOFA channels are selected by index, not by name. **[CHECKED]**
+- **Reflections:** render all of them out to the full reverberation time. Stopping at 8th order gives about 0.2 s of reverberation whatever `rt60_s` says. To make this affordable, `render.py` sums the reflections that share a head direction before applying that direction's response. **[CHECKED]** against Pyroomacoustics' own output.
+- **Equalization:** diffuse-field equalize the KEMAR responses, which removes the test loudspeaker and ear canal and sets their level. High-pass the room responses at 80 Hz, where the image-source method builds up a false boom.
 - **Units:** samples are in pascals, so absolute level is preserved.
 - **Reference (`ref`):** the dry target speech, delay-aligned to the good ear.
 

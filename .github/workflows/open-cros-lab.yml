@@ -24,3 +24,17 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked -p cros-candidate --target thumbv7em-none-eabihf
+
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: open_cros_lab/python
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install # one test runs `crosim gen`
+      - run: pipx install uv==0.14.0
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked ruff check .
+      - run: uv run --locked pytest

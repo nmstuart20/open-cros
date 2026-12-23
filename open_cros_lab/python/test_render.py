@@ -1,0 +1,229 @@
+import json
+import subprocess
+
+import numpy as np
+import pyroomacoustics as pra
+import pytest
+from pyroomacoustics.directivities import MeasuredDirectivityFile, Rotation3D
+from scipy.io import wavfile
+from scipy.signal import butter, correlate, sosfilt
+
+import render
+from render import FS, Head, load_head, render_to_cache, rms, room_responses
+
+STEMS = ["target_good", "target_deaf", "noise_good", "noise_deaf", "ref"]
+HEAD = render.DEFAULT_HEAD
+HEAD_SHA = render.sha256(HEAD.read_bytes())
+
+
+@pytest.fixture(scope="module")
+def head():
+    return Head(HEAD)
+
+
+@pytest.fixture(scope="module")
+def sources(tmp_path_factory):
+    """Two unrelated noise recordings, standing in for speech and babble."""
+    root = tmp_path_factory.mktemp("sources")
+    for seed, name in enumerate(["speech", "babble"]):
+        audio = np.random.default_rng(seed).normal(0, 3000, 3 * FS)
+        wavfile.write(root / f"{name}.wav", FS, audio.astype(np.int16))
+    return root
+
+
+def placed(root, kind, azimuth, distance=1.0, start=FS):
+    angle = np.radians(azimuth)
+    return {
+        "kind": kind,
+        "path": f"{kind}.wav",
+        "sha256": render.sha256((root / f"{kind}.wav").read_bytes()),
+        "start_sample": start,
+        "position_m": [
+            2.5 + distance * np.cos(angle),
+            2.5 + distance * np.sin(angle),
+            1.2,
+        ],
+    }
+
+
+def scene(root, target=0.0, noise=(90.0,), **changes):
+    return {
+        "renderer_version": render.RENDERER_VERSION,
+        "samples": FS,
+        "head_sha256": HEAD_SHA,
+        "deaf_side": "left",
+        "listener_m": [2.5, 2.5, 1.2],
+        "room_m": [6.0, 5.0, 2.7],
+        "rt60_s": 0.3,
+        "target": placed(root, "speech", target),
+        "target_level_db_spl": 65.0,
+        "noise": [
+            placed(root, "babble", a, start=100 * i) for i, a in enumerate(noise)
+        ],
+        "snr_db": 0.0,
+    } | changes
+
+
+def db(x):
+    return 20 * np.log10(x)
+
+
+def spl(x):
+    return db(rms(x) / render.P_REF)
+
+
+def test_left_is_left(head):
+    """Checks the SOFA channel order, the azimuth direction and the head's facing."""
+    for azimuth, louder, quieter in [(90, 0, 1), (-90, 1, 0)]:
+        angle = np.radians(azimuth)
+        ears = head.irs[head.nearest([np.cos(angle), np.sin(angle), 0.0])]
+        assert db(rms(ears[louder]) / rms(ears[quieter])) > 5
+        # Sound also reaches the near ear first.
+        first = np.argmax(np.abs(ears), axis=-1)
+        assert first[louder] < first[quieter]
+
+
+@pytest.mark.parametrize("deaf_side", ["left", "right"])
+def test_stems_are_on_the_right_side(head, sources, deaf_side):
+    sign = 1 if deaf_side == "left" else -1
+    s = scene(sources, target=-90 * sign, noise=[90 * sign], deaf_side=deaf_side)
+    stems = render.render(s, sources, head)
+    assert spl(stems["target_good"]) > spl(stems["target_deaf"]) + 2
+    assert spl(stems["noise_deaf"]) > spl(stems["noise_good"]) + 2
+
+
+def test_matches_pyroomacoustics(head):
+    """The grouped sum must equal the package's own reflection-by-reflection one."""
+    size, listener, source = [5.0, 5.0, 2.5], [2.5, 2.5, 1.2], [3.0, 3.9, 1.2]
+    order = 6
+    room = pra.ShoeBox(size, fs=FS, materials=pra.Material(0.4), max_order=order)
+    room.add_source(source)
+
+    sofa = MeasuredDirectivityFile(HEAD, fs=None)
+    sofa.impulse_responses, sofa.fs = head.irs, FS
+    facing_x = Rotation3D([0, 0], "yz", degrees=True)
+    ears = [sofa.get_mic_directivity(i, facing_x) for i in (0, 1)]
+    positions = np.array([listener, listener]).T
+    room.add_microphone_array(pra.MicrophoneArray(positions, FS, directivity=ears))
+    pra.constants.set("rir_hpf_enable", False)
+    try:
+        room.compute_rir()
+    finally:
+        pra.constants.set("rir_hpf_enable", True)
+
+    ours, _ = room_responses(head, size, 0.4, order, listener, source, longest_s=10)
+    for ear in (0, 1):
+        theirs = sosfilt(render.HIGH_PASS, room.rir[ear][0][render.FRAC_DELAY // 2 :])
+        n = min(len(theirs), ours.shape[-1])
+        assert db(rms(ours[ear, :n] - theirs[:n]) / rms(theirs[:n])) < -80
+
+
+@pytest.mark.parametrize("rt60", [0.25, 0.5, 0.8])
+def test_reverberation_time(head, rt60):
+    """In the speech band. Sabine's formula runs long in flat, reverberant rooms."""
+    size = [6.0, 5.0, 2.7]
+    absorption, order = pra.inverse_sabine(rt60, size)
+    args = (size, absorption, order, [2.5, 2.5, 1.2], [3.0, 3.9, 1.2])
+    center = room_responses(head, *args, longest_s=rt60)[0][2]
+    center = sosfilt(butter(4, [250, 7000], "bandpass", fs=FS, output="sos"), center)
+    decay = np.cumsum(center[::-1] ** 2)[::-1]
+    decay = 10 * np.log10(decay / decay[0])
+    measured = 3 * (np.argmax(decay < -25) - np.argmax(decay < -5)) / FS
+    assert measured == pytest.approx(rt60, rel=0.25)
+
+
+def test_head_is_flat_on_average(head):
+    power = np.mean(np.abs(np.fft.rfft(head.irs, 2048)) ** 2, axis=(0, 1))
+    freq = np.fft.rfftfreq(2048, 1 / FS)
+    band = power[(freq > 150) & (freq < 7000)]
+    assert np.abs(10 * np.log10(band)).max() < 1
+
+
+def test_level_and_snr(head, sources):
+    """With sound from all around, each ear is close to the level set at the head
+    center, and the noise is stored at 0 dB SNR."""
+    around = range(-180, 180, 60)
+    stems = render.render(scene(sources, noise=around), sources, head)
+    assert spl(stems["ref"]) == pytest.approx(65, abs=0.01)
+    for name in ["noise_good", "noise_deaf", "target_good", "target_deaf"]:
+        assert spl(stems[name]) == pytest.approx(65, abs=3)
+
+    louder = scene(sources, noise=around, target_level_db_spl=75.0)
+    louder = render.render(louder, sources, head)
+    for name in STEMS:
+        np.testing.assert_allclose(louder[name], stems[name] * 10**0.5, rtol=1e-9)
+
+
+@pytest.mark.parametrize("azimuth", [-90.0, 0.0, 90.0])
+@pytest.mark.parametrize("start", [0, FS])
+def test_ref_lines_up_with_the_good_ear(head, sources, azimuth, start):
+    s = scene(sources, rt60_s=0.2)
+    s["target"] = placed(sources, "speech", azimuth, start=start)
+    stems = render.render(s, sources, head)
+    correlation = correlate(stems["target_good"], stems["ref"])
+    lag = np.argmax(np.abs(correlation)) - (FS - 1)
+    assert abs(lag) <= 2
+
+
+def test_rendering_twice_gives_identical_files(sources, tmp_path):
+    line = json.dumps(scene(sources))
+    folder = render.sha256(line.encode())
+    for run in ["one", "two"]:
+        assert render_to_cache(line, sources, HEAD, tmp_path / run)
+        load_head.cache_clear()
+    assert not render_to_cache(line, sources, HEAD, tmp_path / "one")
+
+    files = sorted(p.name for p in (tmp_path / "one" / folder).iterdir())
+    assert files == sorted([f"{s}.wav" for s in STEMS] + ["scene.json"])
+    for name in files:
+        one, two = (tmp_path / run / folder / name for run in ["one", "two"])
+        assert one.read_bytes() == two.read_bytes()
+
+    fs, audio = wavfile.read(tmp_path / "one" / folder / "ref.wav")
+    assert (fs, audio.dtype, audio.shape) == (FS, np.float32, (FS,))
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"renderer_version": 0}, "needs renderer 0"),
+        ({"head_sha256": "0" * 64}, "not the head file"),
+    ],
+)
+def test_mismatched_inputs_are_refused(sources, tmp_path, change, message):
+    with pytest.raises(ValueError, match=message):
+        render_to_cache(json.dumps(scene(sources, **change)), sources, HEAD, tmp_path)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_edited_or_silent_recordings_are_refused(head, sources, tmp_path):
+    edited = scene(sources)
+    edited["target"]["sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="has changed"):
+        render.render(edited, sources, head)
+
+    wavfile.write(tmp_path / "speech.wav", FS, np.zeros(3 * FS, np.int16))
+    wavfile.write(tmp_path / "babble.wav", FS, np.ones(3 * FS, np.int16))
+    with pytest.raises(ValueError, match="silent"), np.errstate(all="ignore"):
+        render.render(scene(tmp_path), tmp_path, head)
+
+
+def test_renders_what_crosim_generates(sources, tmp_path):
+    """Fails if the Rust and Python sides disagree on the format or version."""
+    catalog = sources / "sources.toml"
+    catalog.write_text(
+        "".join(
+            f'[[source]]\npath = "{kind}.wav"\nkind = "{kind}"\n'
+            f'groups = ["{kind}"]\nsplit = "screen"\n'
+            for kind in ["speech", "babble"]
+        )
+    )
+    lab = HEAD.parent.parent
+    out = tmp_path / "scenes.jsonl"
+    command = ["cargo", "run", "--quiet", "--locked", "-p", "crosim", "--", "gen"]
+    command += [lab / "scenes/deaf_noise_good.toml", "--split", "screen"]
+    command += ["--count", "1", "--sources", catalog, "--head", HEAD, "--out", out]
+    subprocess.run(command, cwd=lab, check=True)
+
+    [line] = out.read_text().splitlines()
+    assert render_to_cache(line, sources, HEAD, tmp_path / "cache")

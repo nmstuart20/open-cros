@@ -1,0 +1,281 @@
+"""Render scene manifests from `crosim gen` into cached stems (SPEC §5).
+
+    uv run render.py ../cache/screen.jsonl --sources ../data/dev/sources.toml
+
+Writes `<cache>/<scene hash>/{target,noise}_{good,deaf}.wav` and `ref.wav`, all
+float32 in pascals. The noise stems are stored at 0 dB SNR, so the mixer applies
+`10 ** (-snr_db / 20)`. Levels and SNR are set at the center of the head with the
+head absent, reverberation included.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pyroomacoustics as pra
+from pyroomacoustics import libroom
+from pyroomacoustics.directivities import MeasuredDirectivityFile
+from scipy.io import wavfile
+from scipy.signal import butter, fftconvolve, resample_poly, sosfilt
+from scipy.spatial import KDTree
+
+# Must match RENDERER_VERSION in crates/crosim/src/scene.rs. Raise both whenever
+# the same manifest would produce different audio.
+RENDERER_VERSION = 1
+
+FS = 16_000
+P_REF = 20e-6  # pascals at 0 dB SPL
+SPEED_OF_SOUND = pra.constants.get("c")
+FRAC_DELAY = pra.constants.get("frac_delay_length")
+LUT_GRANULARITY = pra.constants.get("sinc_lut_granularity")
+
+# Every simulated reflection is positive, so together they build up a boom near 0 Hz
+# that a real room doesn't have. The head file holds nothing useful this low either.
+HIGH_PASS = butter(4, 80.0, "highpass", fs=FS, output="sos")
+
+DEFAULT_HEAD = Path(__file__).parent.parent / "assets/mit_kemar_normal_pinna.sofa"
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def rms(x):
+    return np.sqrt(np.mean(np.square(x)))
+
+
+class Head:
+    """Head responses for each measured direction. The listener faces +x."""
+
+    def __init__(self, path):
+        sofa = MeasuredDirectivityFile(path, fs=None)
+        # Resampled here because the package's choice of resampler depends on what
+        # else is installed.
+        native = sofa.impulse_responses.astype(np.float64)
+        ratio = np.gcd(FS, int(sofa.fs))
+        irs = resample_poly(native, FS // ratio, int(sofa.fs) // ratio, axis=-1)
+        # (direction, ear, sample); ear 0 is left. test_render.py checks that.
+        self.irs = fftconvolve(irs, diffuse_field_eq(irs)[None, None], axes=-1)
+
+        azimuth, colatitude, _ = sofa.source_locs
+        self.directions = np.stack(
+            [
+                np.cos(azimuth) * np.sin(colatitude),
+                np.sin(azimuth) * np.sin(colatitude),
+                np.cos(colatitude),
+            ],
+            axis=-1,
+        )
+        self._tree = KDTree(self.directions)
+
+    def nearest(self, directions):
+        return self._tree.query(directions)[1]
+
+
+@lru_cache(maxsize=1)
+def load_head(path, expected_sha256):
+    if sha256(Path(path).read_bytes()) != expected_sha256:
+        raise ValueError(f"{path} is not the head file the scene was made with")
+    return Head(path)
+
+
+def diffuse_field_eq(irs, n_fft=4096, taps=256):
+    """Filter that makes the response averaged over all directions flat.
+
+    The raw measurements include the test loudspeaker and the ear canal, and have
+    no absolute level. Neither belongs in a microphone on a pair of glasses. What
+    remains is the difference between directions and ears, with an average of 0 dB.
+    """
+    power = np.mean(np.abs(np.fft.rfft(irs, n_fft)) ** 2, axis=(0, 1))
+    freq = np.fft.rfftfreq(n_fft, 1 / FS)
+    # The measurement holds little outside this band, so don't amplify it there.
+    low, high = np.searchsorted(freq, [100.0, 7500.0])
+    power[:low], power[high:] = power[low], power[high]
+
+    # Minimum phase, through the real cepstrum, so it adds no pre-echo.
+    cepstrum = np.fft.irfft(-0.5 * np.log(power), n_fft)
+    cepstrum[1 : n_fft // 2] *= 2
+    cepstrum[n_fft // 2 + 1 :] = 0
+    return np.fft.irfft(np.exp(np.fft.rfft(cepstrum)), n_fft)[:taps]
+
+
+def room_responses(head, room_m, absorption, max_order, listener, source, longest_s):
+    """Impulse responses from one source to `[left ear, right ear, head center]`.
+
+    Also returns the arrival time of the direct sound at each ear, in samples.
+
+    Equal to Pyroomacoustics with a measured directivity at each ear, apart from the
+    high-pass filter, but sums all
+    reflections that share a head direction before applying that direction's
+    response. That makes the hundreds of thousands of reflections in a reverberant
+    room affordable. test_render.py compares the two.
+    """
+    room = pra.ShoeBox(
+        room_m, fs=FS, materials=pra.Material(absorption), max_order=max_order
+    )
+    room.add_source(source)
+    room.add_microphone(listener)
+    room.image_source_model()
+    images = room.sources[0].images - np.asarray(listener)[:, None]
+    distance = np.linalg.norm(images, axis=0)
+    keep = distance <= longest_s * SPEED_OF_SOUND
+    images, distance = images[:, keep], distance[keep]
+    gain = room.sources[0].damping[0, keep] / distance
+    direction = head.nearest((images / distance).T)
+
+    # `rir_builder` needs room for half of its interpolation filter before time 0.
+    lead = FRAC_DELAY // 2
+    delay_s = distance / SPEED_OF_SOUND + lead / FS
+    n_train = int(delay_s.max() * FS) + FRAC_DELAY
+    n_ir = head.irs.shape[-1]
+    n_fft = 2 ** int(np.ceil(np.log2(n_train + n_ir)))
+    spectrum = np.zeros((3, n_fft // 2 + 1), dtype=np.complex128)
+
+    by_direction = np.argsort(direction, kind="stable")
+    used, starts = np.unique(direction[by_direction], return_index=True)
+    for d, group in zip(used, np.split(by_direction, starts[1:]), strict=True):
+        train = np.zeros(n_train, dtype=np.float32)
+        libroom.rir_builder(
+            train,
+            delay_s[group].astype(np.float32),
+            gain[group].astype(np.float32),
+            FS,
+            FRAC_DELAY,
+            LUT_GRANULARITY,
+            1,  # one thread, so the sum always runs in the same order
+        )
+        train = np.fft.rfft(train, n_fft)
+        spectrum[:2] += train * np.fft.rfft(head.irs[d], n_fft, axis=-1)
+        spectrum[2] += train
+
+    responses = np.fft.irfft(spectrum, n_fft)[:, lead : n_train + n_ir]
+    responses = sosfilt(HIGH_PASS, responses)
+    direct = np.argmin(distance)
+    onset = np.argmax(np.abs(head.irs[direction[direct]]), axis=-1)
+    arrival = np.round(distance[direct] / SPEED_OF_SOUND * FS).astype(int) + onset
+    return responses, arrival
+
+
+def read_source(root, placed):
+    data = (root / placed["path"]).read_bytes()
+    if sha256(data) != placed["sha256"]:
+        raise ValueError(f"{placed['path']} has changed since the scene was made")
+    _, audio = wavfile.read(root / placed["path"])
+    if np.issubdtype(audio.dtype, np.integer):
+        return audio / -float(np.iinfo(audio.dtype).min)
+    return audio.astype(np.float64)
+
+
+def render(scene, root, head):
+    """Returns the stems of one scene as a dict of arrays."""
+    samples = scene["samples"]
+    absorption, max_order = pra.inverse_sabine(scene["rt60_s"], scene["room_m"])
+
+    def play(placed):
+        """Sound at `[left, right, center]`, with the talk before the scene starts
+        still ringing in the room."""
+        audio = read_source(root, placed)
+        responses, arrival = room_responses(
+            head,
+            scene["room_m"],
+            absorption,
+            max_order,
+            scene["listener_m"],
+            placed["position_m"],
+            longest_s=scene["rt60_s"],
+        )
+        start = placed["start_sample"]
+        before = min(start, responses.shape[-1])
+        dry = audio[start - before : start + samples]
+        wet = fftconvolve(dry[None], responses, axes=-1)
+        return audio, wet[:, before : before + samples], arrival
+
+    pressure = P_REF * 10 ** (scene["target_level_db_spl"] / 20)
+    left_is_deaf = scene["deaf_side"] == "left"
+    deaf, good, center = (0, 1, 2) if left_is_deaf else (1, 0, 2)
+
+    dry, target, arrival = play(scene["target"])
+    target *= pressure / rms(target[center])
+
+    noise = np.zeros_like(target)
+    for placed in scene["noise"]:
+        _, wet, _ = play(placed)
+        noise += wet / rms(wet[center])
+    noise *= pressure / rms(noise[center])
+
+    # Dry speech, delayed to line up with the direct sound at the good ear.
+    first = scene["target"]["start_sample"] - arrival[good]
+    ref = np.zeros(samples)
+    ref[max(0, -first) :] = dry[max(0, first) : first + samples]
+    ref *= pressure / rms(ref)
+
+    stems = {
+        "target_good": target[good],
+        "target_deaf": target[deaf],
+        "noise_good": noise[good],
+        "noise_deaf": noise[deaf],
+        "ref": ref,
+    }
+    if not all(np.isfinite(stem).all() for stem in stems.values()):
+        raise ValueError("a recording is silent where the scene uses it")
+    return stems
+
+
+def render_to_cache(line, root, head_path, cache):
+    """Renders one manifest line unless it is cached. Returns whether it ran."""
+    scene = json.loads(line)
+    if scene["renderer_version"] != RENDERER_VERSION:
+        raise ValueError(
+            f"scene needs renderer {scene['renderer_version']}, "
+            f"this is {RENDERER_VERSION}"
+        )
+    scene_hash = sha256(line.encode())
+    final = cache / scene_hash
+    if final.exists():
+        return False
+
+    stems = render(scene, root, load_head(head_path, scene["head_sha256"]))
+    # Renamed into place at the end, so a folder that exists is always complete.
+    partial = cache / f".{scene_hash}.{os.getpid()}"
+    partial.mkdir(parents=True)
+    try:
+        for name, stem in stems.items():
+            # Not soundfile: it writes the time into float WAV files.
+            wavfile.write(partial / f"{name}.wav", FS, stem.astype(np.float32))
+        (partial / "scene.json").write_text(line)
+        partial.rename(final)
+    finally:
+        shutil.rmtree(partial, ignore_errors=True)
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("scenes", type=Path, help="manifests from `crosim gen`")
+    parser.add_argument("--sources", type=Path, required=True)
+    parser.add_argument("--head", type=Path, default=DEFAULT_HEAD)
+    parser.add_argument("--cache", type=Path, default=Path("../cache/scenes"))
+    # Each job can need about 1 GB in a small, reverberant room.
+    parser.add_argument("--jobs", type=int, default=max(1, os.cpu_count() // 2))
+    args = parser.parse_args()
+
+    lines = args.scenes.read_text().splitlines()
+    with ProcessPoolExecutor(args.jobs) as pool:
+        jobs = [
+            pool.submit(
+                render_to_cache, line, args.sources.parent, args.head, args.cache
+            )
+            for line in lines
+        ]
+        rendered = sum(job.result() for job in jobs)
+    print(f"{rendered} rendered, {len(lines) - rendered} already cached")
+
+
+if __name__ == "__main__":
+    main()
