@@ -10,6 +10,8 @@ use rand_chacha::{
     rand_core::{Rng, SeedableRng},
 };
 
+use crate::oracle::ideal_mask;
+
 /// Pressure at digital full scale, 120 dB SPL peak, for both the microphones and
 /// the speaker. An algorithm with a gain of 1 therefore plays the deaf side at its
 /// natural level. **Assumed.**
@@ -39,6 +41,16 @@ impl Stems {
     /// The good ear with no device. Room sound reaches it whatever the device does.
     pub fn unaided(&self, snr_db: f64) -> Vec<f32> {
         mix(&self.target_good, &self.noise_good, snr_db)
+    }
+
+    /// O2's output, in digital full scale (see `oracle`).
+    pub fn ideal_mask(&self, snr_db: f64, gain_db: f64) -> Vec<f32> {
+        let noise: Vec<f32> = mix(&vec![0.0; self.noise_deaf.len()], &self.noise_deaf, snr_db);
+        let gain = libm::pow(10.0, gain_db / 20.0) / f64::from(FULL_SCALE_PA);
+        ideal_mask(&self.target_deaf, &noise, gain)
+            .into_iter()
+            .map(|y| y.clamp(-1.0, 1.0))
+            .collect()
     }
 
     /// What the two microphones hear, `(good, deaf)`, in digital full scale.

@@ -18,19 +18,39 @@ use crate::{
     scene::Manifest,
 };
 
+#[derive(Clone, Copy)]
+pub enum Device<'a> {
+    None,
+    /// The program built from a candidate.
+    Candidate(&'a Path),
+    /// O2, which uses the clean stems.
+    IdealMask {
+        gain_db: f64,
+    },
+}
+
 pub struct Scene {
     pub hash: String,
     pub manifest: Manifest,
     folder: PathBuf,
 }
 
-/// Reads manifests from `crosim gen` and finds their audio from `render.py`.
+/// Reads manifests from `crosim gen`, each with its scene hash.
+pub fn load_manifests(path: &Path) -> Result<Vec<(String, Manifest)>> {
+    let read = || -> Result<_> {
+        fs::read_to_string(path)?
+            .lines()
+            .map(|line| Ok((sha256_hex(line.as_bytes()), serde_json::from_str(line)?)))
+            .collect()
+    };
+    read().with_context(|| format!("scenes {}", path.display()))
+}
+
+/// Finds the audio that `render.py` made for each manifest.
 pub fn load_scenes(manifests: &Path, cache: &Path) -> Result<Vec<Scene>> {
-    let text =
-        fs::read_to_string(manifests).with_context(|| format!("scenes {}", manifests.display()))?;
-    text.lines()
-        .map(|line| {
-            let hash = sha256_hex(line.as_bytes());
+    load_manifests(manifests)?
+        .into_iter()
+        .map(|(hash, manifest)| {
             let folder = cache.join(&hash);
             ensure!(
                 folder.is_dir(),
@@ -39,7 +59,7 @@ pub fn load_scenes(manifests: &Path, cache: &Path) -> Result<Vec<Scene>> {
             );
             Ok(Scene {
                 hash,
-                manifest: serde_json::from_str(line)?,
+                manifest,
                 folder,
             })
         })
@@ -66,28 +86,32 @@ impl Scene {
         })
     }
 
-    /// The good ear in this scene, in pascals: with the candidate in `host`, or with
-    /// no device at all.
-    pub fn ear(&self, host: Option<&Path>) -> Result<Vec<f32>, Failure> {
+    /// The good ear in this scene, in pascals.
+    pub fn ear(&self, device: Device) -> Result<Vec<f32>, Failure> {
         let stems = self.stems()?;
-        let unaided = stems.unaided(self.manifest.snr_db);
-        let Some(host) = host else {
-            return Ok(unaided);
+        let snr_db = self.manifest.snr_db;
+        let unaided = stems.unaided(snr_db);
+        let output = match device {
+            Device::None => return Ok(unaided),
+            Device::Candidate(host) => {
+                let (good, deaf) = stems.microphones(snr_db, self.manifest.seed);
+                play(host, &good, &deaf, TIMEOUT)?
+            }
+            Device::IdealMask { gain_db } => stems.ideal_mask(snr_db, gain_db),
         };
-        let (good, deaf) = stems.microphones(self.manifest.snr_db, self.manifest.seed);
-        Ok(aided(&unaided, &play(host, &good, &deaf, TIMEOUT)?))
+        Ok(aided(&unaided, &output))
     }
 }
 
 /// Runs every scene, several at once, and writes `<out>/<scene hash>.wav`.
 ///
 /// Writes nothing unless every scene succeeds.
-pub fn run(scenes: &[Scene], host: Option<&Path>, out: &Path) -> Result<(), Failure> {
+pub fn run(scenes: &[Scene], device: Device, out: &Path) -> Result<(), Failure> {
     let next = AtomicUsize::new(0);
     let worker = || -> Result<Vec<(&Scene, Vec<f32>)>, Failure> {
         let mut done = Vec::new();
         while let Some(scene) = scenes.get(next.fetch_add(1, Ordering::Relaxed)) {
-            match scene.ear(host) {
+            match scene.ear(device) {
                 Ok(ear) => done.push((scene, ear)),
                 Err(failure) => {
                     // Stops the other workers after their current scene.

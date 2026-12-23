@@ -10,8 +10,9 @@ use clap::{Args, Parser, Subcommand};
 use crosim::{
     Failure,
     catalog::{self, Split, sha256_hex},
+    fitness::{Scores, report},
     gate,
-    run::{load_scenes, run},
+    run::{Device, load_manifests, load_scenes, run},
     scene::{self, Inputs},
     template::{Side, Template},
 };
@@ -47,6 +48,32 @@ enum Command {
     Unaided {
         #[command(flatten)]
         scenes: SceneArgs,
+    },
+    /// Write what the good ear hears with an ideal mask, a rough ceiling for
+    /// filtering (O2). It cheats by using the clean sounds.
+    Oracle {
+        #[command(flatten)]
+        scenes: SceneArgs,
+        /// Gain on the masked sound. Louder helps, up to the limiter's ceiling.
+        #[arg(long, default_value_t = 12.0, allow_negative_numbers = true)]
+        gain_db: f64,
+    },
+    /// Compare runs that score.py has scored, as Markdown.
+    Report {
+        /// Folders from `run` or `oracle`
+        #[arg(required = true)]
+        runs: Vec<PathBuf>,
+        /// Manifests from `crosim gen`
+        #[arg(long)]
+        scenes: PathBuf,
+        /// Folder from `unaided`
+        #[arg(long)]
+        unaided: PathBuf,
+        /// Also report O1: in each scene, the better of this run and no device
+        #[arg(long)]
+        o1: Option<PathBuf>,
+        #[arg(long, num_args = 1.., default_values = ["stoi", "haspi"])]
+        metrics: Vec<String>,
     },
     /// Expand templates into scene manifests, one line of JSON each. The hash of
     /// a scene is the SHA-256 of its line.
@@ -94,10 +121,17 @@ struct SceneArgs {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Gate { candidate } => check(&candidate).map(drop),
-        Command::Run { candidate, scenes } => {
-            check(&candidate).and_then(|passed| run_scenes(&scenes, Some(&passed.built.host)))
-        }
-        Command::Unaided { scenes } => run_scenes(&scenes, None),
+        Command::Run { candidate, scenes } => check(&candidate)
+            .and_then(|passed| run_scenes(&scenes, Device::Candidate(&passed.built.host))),
+        Command::Unaided { scenes } => run_scenes(&scenes, Device::None),
+        Command::Oracle { scenes, gain_db } => run_scenes(&scenes, Device::IdealMask { gain_db }),
+        Command::Report {
+            runs,
+            scenes,
+            unaided,
+            o1,
+            metrics,
+        } => compare(&runs, &scenes, &unaided, o1.as_deref(), &metrics).map_err(Failure::Tool),
         Command::Gen(args) => generate(&args).map_err(Failure::Tool),
     };
     match result {
@@ -128,9 +162,9 @@ fn check(candidate: &Path) -> Result<gate::Passed, Failure> {
     Ok(passed)
 }
 
-fn run_scenes(args: &SceneArgs, host: Option<&Path>) -> Result<(), Failure> {
+fn run_scenes(args: &SceneArgs, device: Device) -> Result<(), Failure> {
     let scenes = load_scenes(&args.scenes, &args.cache)?;
-    run(&scenes, host, &args.out)?;
+    run(&scenes, device, &args.out)?;
     println!("{} scenes written to {}", scenes.len(), args.out.display());
     Ok(())
 }
@@ -182,4 +216,39 @@ fn generate(args: &GenArgs) -> Result<()> {
         );
     }
     fs::write(&args.out, lines).with_context(|| format!("out {}", args.out.display()))
+}
+
+fn compare(
+    runs: &[PathBuf],
+    scenes: &Path,
+    unaided: &Path,
+    o1: Option<&Path>,
+    metrics: &[String],
+) -> Result<()> {
+    let scenes = load_manifests(scenes)?;
+    ensure!(!scenes.is_empty(), "there are no scenes");
+    let unaided = Scores::load(unaided)?;
+    let deltas = |run: &Path| -> Result<Vec<Vec<f64>>> {
+        let scores = Scores::load(run)?;
+        metrics
+            .iter()
+            .map(|metric| scores.deltas(&unaided, &scenes, metric))
+            .collect::<Result<_>>()
+            .with_context(|| format!("run {}", run.display()))
+    };
+
+    let mut table = Vec::new();
+    for run in runs {
+        let name = run.file_name().unwrap_or(run.as_os_str());
+        table.push((name.to_string_lossy().into_owned(), deltas(run)?));
+    }
+    if let Some(run) = o1 {
+        let mut best = deltas(run)?;
+        for delta in best.iter_mut().flatten() {
+            *delta = delta.max(0.0);
+        }
+        table.push(("O1".into(), best));
+    }
+    print!("{}", report(&scenes, metrics, &table));
+    Ok(())
 }

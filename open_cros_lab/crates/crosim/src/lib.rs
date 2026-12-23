@@ -1,9 +1,11 @@
 pub mod build;
 pub mod catalog;
 pub mod device;
+pub mod fitness;
 pub mod gate;
 pub mod host;
 pub mod lint;
+pub mod oracle;
 pub mod run;
 pub mod scene;
 pub mod template;

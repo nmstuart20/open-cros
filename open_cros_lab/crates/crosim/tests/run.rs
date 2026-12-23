@@ -159,3 +159,72 @@ fn scenes_that_were_not_rendered_are_a_tool_error() {
     let output = rendered.crosim(&["unaided"], "out");
     assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
+
+#[test]
+fn the_oracle_adds_sound() {
+    let rendered = Rendered::new();
+    let output = rendered.crosim(&["oracle"], "oracle");
+    assert!(output.status.success(), "{output:?}");
+    assert_ne!(rendered.results("oracle"), rendered.unaided());
+}
+
+#[test]
+fn report_compares_scored_runs() {
+    let rendered = Rendered::new();
+    let folder = rendered.folder.path();
+    let write = |run: &str, version: u32, scores: [f64; SCENES]| {
+        let scenes: serde_json::Map<String, serde_json::Value> = rendered
+            .hashes
+            .iter()
+            .zip(scores)
+            .map(|(hash, haspi)| (hash.clone(), serde_json::json!({ "haspi": haspi })))
+            .collect();
+        let text = serde_json::json!({ "settings": { "version": version }, "scenes": scenes });
+        fs::create_dir_all(folder.join(run)).unwrap();
+        fs::write(folder.join(run).join("scores.json"), text.to_string()).unwrap();
+    };
+    write("unaided", 1, [0.5, 0.5, 0.5]);
+    write("mute", 1, [0.5, 0.5, 0.5]);
+    write("cros", 1, [0.8, 0.5, 0.4]);
+    write("old", 0, [0.8, 0.5, 0.4]);
+
+    let report = |run: &str| {
+        Command::new(env!("CARGO_BIN_EXE_crosim"))
+            .arg("report")
+            .arg(folder.join(run))
+            .arg("--scenes")
+            .arg(folder.join("scenes.jsonl"))
+            .arg("--unaided")
+            .arg(folder.join("unaided"))
+            .arg("--o1")
+            .arg(folder.join("cros"))
+            .args(["--metrics", "haspi"])
+            .output()
+            .unwrap()
+    };
+    let text = String::from_utf8(report("mute").stdout).unwrap();
+    assert!(
+        text.contains("| mute | +0.000 | +0.000 | 0% | +0.000 |"),
+        "{text}"
+    );
+    // Mean 0.2 / 3, less twice the worst scene's 0.1. O1 mutes that scene.
+    let text = String::from_utf8(report("cros").stdout).unwrap();
+    assert!(
+        text.contains("| cros | -0.133 | +0.067 | 33% | +0.067 |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("| O1 | +0.100 | +0.100 | 0% | +0.100 |"),
+        "{text}"
+    );
+    assert!(
+        text.contains("- -0.100: target front, babble deaf side"),
+        "{text}"
+    );
+    // Nothing that would let an algorithm look a scene up.
+    assert!(rendered.hashes.iter().all(|hash| !text.contains(hash)));
+
+    let old = report("old");
+    assert_eq!(old.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&old.stderr).contains("different settings"));
+}

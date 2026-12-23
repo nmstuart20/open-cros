@@ -1,17 +1,18 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M2**: candidates can be checked and
-run through rendered scenes. Nothing is scored yet.
+has the design and milestones. **Status: M3**: candidates can be checked, run
+through rendered scenes and scored. The baselines are not tuned yet.
 
 | Path | Contents |
 | --- | --- |
 | `crates/cros-abi/` | `no_std` contract: block size, sample rate, `Block`, `Out` |
+| `crates/cros-dsp/` | `no_std` building blocks that candidates may use |
 | `crates/cros-candidate/` | Shim that compiles one candidate file, for this computer and for a Cortex-M |
-| `crates/crosim/` | The command-line tool: `gen`, `gate`, `run` and `unaided` |
+| `crates/crosim/` | The command-line tool: `gen`, `gate`, `run`, `unaided`, `oracle` and `report` |
 | `candidates/` | Baselines, later used as evolution seeds |
 | `scenes/` | Development scene templates, one per stratum |
-| `python/` | Renderer and recording importer |
+| `python/` | Renderer, scorer and recording importer |
 | `assets/` | Head-response file. Sources and licenses: [DATA_LICENSES.md](DATA_LICENSES.md) |
 | `data/`, `cache/` | Recordings and rendered scenes, not in git |
 
@@ -111,3 +112,44 @@ process, which receives only the two microphone signals.
 `crates/crosim/src/device.rs` models the rest of the device: microphone noise, speaker,
 limiter and the fixed 3 ms delay. The limiter copies the one in `lib/cros_core`, with
 the 85 dB SPL peak ceiling from PLAN.md.
+
+## Scoring
+
+```sh
+target/release/crosim oracle --scenes cache/screen.jsonl --out cache/runs/o2
+cd python
+uv run score.py ../cache/runs/unaided ../cache/runs/b2 ../cache/runs/o2
+cd ..
+target/release/crosim report cache/runs/b2 cache/runs/o2 --o1 cache/runs/b2 \
+  --scenes cache/screen.jsonl --unaided cache/runs/unaided
+```
+
+`score.py` writes `scores.json` into each folder. Each score takes about 1 s of one
+core, almost all of it HASPI. Ears that haven't changed are not scored again.
+
+`report` prints `J`, the mean improvement, the share of harmed scenes, each stratum
+and the worst scenes, for STOI and HASPI. `--o1` adds the ceiling for simply switching
+that run on and off (O1). `oracle` makes the rough ceiling for filtering (O2).
+
+- **HASPI is changed in one way.** It normally lines the two signals up itself, and in
+  noise it often picked a point tens of milliseconds off. `score.py` gives it the known
+  alignment instead. Scores are therefore not comparable with stock `pyclarity`.
+- **Hearing:** normal by default. `--audiogram my.audiogram.json` takes a JSON list of
+  hearing loss at 250, 500, 1000, 2000, 4000 and 6000 Hz. Git ignores that file name.
+- STOI ignores overall level. Only HASPI notices sound that is too quiet.
+
+### First results
+
+HASPI improvement over no device on 224 `screen` scenes, 32 per stratum, with normal
+hearing. No baseline is tuned yet. The full table comes from `crosim report`.
+
+| | J | Mean | Harmed | Best stratum | Worst stratum |
+| --- | --- | --- | --- | --- | --- |
+| B1 mute | 0 | 0 | 0% | | |
+| B2 plain CROS | -0.730 | -0.024 | 30% | `deaf_noise_good` +0.118 | `good_noise_deaf` -0.189 |
+| B3 gate | -0.540 | -0.014 | 27% | `deaf_noise_good` +0.114 | `good_noise_deaf` -0.127 |
+| B5 band gate | -0.498 | -0.013 | 28% | `deaf_noise_good` +0.111 | `good_noise_deaf` -0.114 |
+| O1 ideal switch | +0.040 | +0.040 | 0% | `deaf_noise_good` +0.121 | `good_noise_deaf` 0 |
+| O2 ideal mask, +12 dB | -0.156 | +0.176 | 9% | `deaf_noise_good` +0.443 | `front_quiet` -0.029 |
+
+Plain CROS helps in `deaf_quiet` by +0.055 (95% interval +0.020 to +0.091).

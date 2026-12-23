@@ -5,10 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# These are the only crates a candidate can name (SPEC §6.2). `cros-dsp` joins
-# them when the first baseline needs it.
+# These are the only crates a candidate can name (SPEC §6.2).
 [dependencies]
 cros-abi = { path = "../cros-abi" }
+cros-dsp = { path = "../cros-dsp" }
 libm = { version = "0.2.16", default-features = false }
 
 [features]

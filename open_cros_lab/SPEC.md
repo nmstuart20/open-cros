@@ -312,9 +312,11 @@ At 1 ms per block:
 **[CHECKED]** on one cloud CPU core. HASPI is roughly 200 times slower, which is why the stages exist.
 
 - **HASPI is random by default.** It adds dither from NumPy's global generator. Set `np.random.seed(scene_seed)` before every call, and use the same seed for aided and unaided. **[CHECKED]**
+- **HASPI's own time alignment is replaced.** It shifts the signal to wherever it correlates best with the reference. In a sample of 448 noisy clips, 21% moved by more than 5 ms and some by over 100 ms, changing scores by up to 0.32. The renderer already aligns the reference, so `score.py` supplies the known alignment. **[CHECKED]**
 - **Audiogram:** normal hearing by default. A personal audiogram may be supplied through a local file that is never committed.
 - **Level:** scale so that HASPI's RMS of 1.0 matches its `level1` setting. Don't normalize aided and unaided signals separately, or loudness errors disappear.
 - **STOI must earn its place.** Across all baselines, its rank correlation with HASPI must be at least 0.8. Otherwise replace stage 1 with a small HASPI set.
+  - **Result, 2026-12-22: failed.** Over B1, B2, B3, B5, O1 and O2 on 224 scenes, the rank correlation of `J` was 0.77, and 0.58 over single scenes. Six algorithms is few, so repeat it on the M4 tuning variants. Unless that passes, stage 1 uses HASPI, at about 1 s of one core per scene.
 
 Both metrics are only predictions of understanding. Listening tests decide what is real.
 
