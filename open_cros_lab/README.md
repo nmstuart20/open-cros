@@ -1,14 +1,14 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M1**: candidates can be checked, and
-scenes generated and rendered. Nothing runs or scores a candidate yet.
+has the design and milestones. **Status: M2**: candidates can be checked and
+run through rendered scenes. Nothing is scored yet.
 
 | Path | Contents |
 | --- | --- |
 | `crates/cros-abi/` | `no_std` contract: block size, sample rate, `Block`, `Out` |
-| `crates/cros-candidate/` | Shim that compiles one candidate file and checks it fits the contract |
-| `crates/crosim/` | The command-line tool. `gate` and `gen` exist so far. |
+| `crates/cros-candidate/` | Shim that compiles one candidate file, for this computer and for a Cortex-M |
+| `crates/crosim/` | The command-line tool: `gen`, `gate`, `run` and `unaided` |
 | `candidates/` | Baselines, later used as evolution seeds |
 | `scenes/` | Development scene templates, one per stratum |
 | `python/` | Renderer and recording importer |
@@ -18,19 +18,33 @@ scenes generated and rendered. Nothing runs or scores a candidate yet.
 ```sh
 cargo test                                       # everything
 cargo run -p crosim -- gate candidates/b2_plain_cros.rs
-cargo build -p cros-candidate --target thumbv7em-none-eabihf   # Teensy 4.1
 ```
 
 `rust-toolchain.toml` pins the compiler; rustup installs it on first use.
 
 ## The gate
 
-`crosim gate` lints the source, then compiles it. It exits 0 on pass, 1 if the
-candidate is rejected, and 2 if the check could not run.
+`crosim gate` exits 0 on pass, 1 if the candidate is rejected, and 2 if the check
+could not run. It stops at the first of these to fail:
 
-It never runs the candidate, but it is not a sandbox. Until the container from
-SPEC §10.1 exists (M5), only gate code you would be willing to compile yourself.
-The delay, stack, constant-table and output checks from SPEC §6.2 are not here yet.
+| Gate | Rejects |
+| --- | --- |
+| `lint` | Unsafe code, `static` items, `cfg`, other files, macros and attributes not on the allowlist |
+| `build` | Anything that doesn't compile for both this computer and the Teensy's Cortex-M7, has over 64 KiB of state, or compiles for over 60 s |
+| `tables` | More than 128 KiB of constants in the Cortex-M7 image |
+| `run` | Panics, endless loops, stack overflow |
+| `output` | NaN, or anything outside ±1.0 |
+| `delay` | More than 32 samples of added delay, or output unrelated to either microphone |
+
+It is not a sandbox, and it runs the candidate. Until the container from SPEC §10.1
+exists (M5), only use it on code you would be willing to run yourself.
+
+Two gates are weaker than they look:
+
+- **Stack** is only checked roughly. The candidate gets 32 KiB on this computer, or
+  more where memory pages are large, not 16 KiB on the target. M7 needs a real check.
+- **Delay** is measured with steady noise at three level combinations. A candidate that
+  only adds delay in some other situation, such as during speech, would pass.
 
 ## Scenes
 
@@ -80,3 +94,20 @@ there. All stems are float32 in pascals. Noise is stored at 0 dB SNR.
 - **Nothing below 80 Hz.** The image-source method builds up a false boom there.
 - **Reverberation runs long.** In flat, reverberant rooms it lasts up to about 25%
   longer than `rt60_s` asks for, a limit of Sabine's formula.
+
+## Running a candidate
+
+```sh
+cargo build --release -p crosim
+target/release/crosim unaided --scenes cache/screen.jsonl --out cache/runs/unaided
+target/release/crosim run candidates/b2_plain_cros.rs \
+  --scenes cache/screen.jsonl --out cache/runs/b2
+```
+
+Each result is what the good ear hears: float32, in pascals, named by scene hash. `run`
+gates the candidate first and writes nothing if any scene fails. Each scene gets a new
+process, which receives only the two microphone signals.
+
+`crates/crosim/src/device.rs` models the rest of the device: microphone noise, speaker,
+limiter and the fixed 3 ms delay. The limiter copies the one in `lib/cros_core`, with
+the 85 dB SPL peak ceiling from PLAN.md.

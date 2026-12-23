@@ -9,7 +9,7 @@ use rand_chacha::{
     ChaCha8Rng,
     rand_core::{Rng, SeedableRng},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
@@ -26,7 +26,7 @@ const WALL_MARGIN_M: f64 = 0.2;
 
 const MAX_DRAWS: usize = 10_000;
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     pub schema: u32,
     pub renderer_version: u32,
@@ -50,7 +50,7 @@ pub struct Manifest {
 }
 
 /// One recording at one place in the room.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Placed {
     pub kind: String,
     pub path: String,

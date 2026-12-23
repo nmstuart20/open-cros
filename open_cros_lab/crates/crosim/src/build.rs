@@ -1,85 +1,131 @@
 //! Compiles a candidate through the `cros-candidate` shim.
 
 use std::{
-    env, fs,
-    io::{self, Read},
-    os::unix::process::CommandExt,
-    path::Path,
-    process::{Command, Stdio},
-    thread,
-    time::{Duration, Instant},
+    env,
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+    process::{Command, Stdio, id},
+    time::Duration,
 };
 
-use rustix::process::{Pid, Signal, kill_process_group};
+use anyhow::Context;
+use object::{Object, ObjectSection, SectionFlags, elf};
+use tempfile::{NamedTempFile, TempPath};
+
+use crate::{Failure, process};
+
+const TARGET: &str = "thumbv7em-none-eabihf";
+/// Builds that can run at once, each in its own folder.
+const SLOTS: usize = 4;
+const MAX_LOG_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug)]
-pub enum BuildError {
-    /// The candidate does not compile or does not fit the contract.
-    Rejected(String),
-    /// The compiler ran past the time limit, for example on endless const code.
-    TimedOut(Duration),
-    /// The toolchain could not run, so nothing is known about the candidate.
-    Tool(io::Error),
+pub struct Built {
+    /// Runs the candidate on this computer. Deleted on drop.
+    pub host: TempPath,
+    /// Constant data in the target image.
+    pub table_bytes: u64,
 }
 
-impl From<io::Error> for BuildError {
-    fn from(e: io::Error) -> Self {
-        Self::Tool(e)
-    }
-}
-
-/// Compiles `source` without linting it. Lint first.
+/// Compiles `source` for this computer and for the target, without linting it.
+/// Lint first.
 ///
 /// Takes text rather than a path so that what was linted is what gets built.
-pub fn build(source: &str, timeout: Duration) -> Result<(), BuildError> {
+/// `timeout` applies to each of the two builds.
+pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
     let workspace = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).canonicalize()?;
-    let target_dir = workspace.join("target/gate");
-    fs::create_dir_all(&target_dir)?;
+    // Every candidate in a folder builds to the same path, so the lock is held until
+    // ours has been copied out.
+    let (target_dir, _lock) = lock_slot(&workspace.join("target/gate"))?;
 
     let staged = tempfile::Builder::new()
         .suffix(".rs")
         .tempfile_in(&target_dir)?;
     fs::write(staged.path(), source)?;
 
-    // Its own process group, so a timeout also ends the rustc that cargo started.
-    let mut child = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-        .args(["build", "--release", "--locked", "--quiet"])
-        .args(["--color", "never", "--package", "cros-candidate"])
-        .arg("--target-dir")
-        .arg(&target_dir)
-        .env("CROS_CANDIDATE", staged.path())
-        .current_dir(&workspace)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()?;
+    let cargo = |args: &[&str]| -> Result<(), Failure> {
+        let mut child = process::spawn(
+            Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+                .args(["build", "--release", "--locked", "--quiet"])
+                .args(["--color", "never", "--package", "cros-candidate"])
+                .args(args)
+                .arg("--target-dir")
+                .arg(&target_dir)
+                .env("CROS_CANDIDATE", staged.path())
+                .current_dir(&workspace)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped()),
+        )
+        .context("cannot start cargo")?;
+        let log = process::drain(child.stderr.take().expect("stderr is piped"), MAX_LOG_BYTES);
 
-    let mut pipe = child.stderr.take().expect("stderr is piped");
-    let stderr = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        pipe.read_to_end(&mut bytes).map(|_| bytes)
-    });
-
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break status;
+        // Endless const code would otherwise compile forever.
+        let Some(status) = process::wait(&mut child, timeout)? else {
+            return Err(Failure::rejected(
+                "build",
+                format!("did not finish in {timeout:?}"),
+            ));
+        };
+        let log = log.join().expect("reader does not panic")?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(Failure::rejected("build", String::from_utf8_lossy(&log)))
         }
-        if Instant::now() >= deadline {
-            kill_process_group(Pid::from_child(&child), Signal::KILL).map_err(io::Error::from)?;
-            child.wait()?;
-            return Err(BuildError::TimedOut(timeout));
-        }
-        thread::sleep(Duration::from_millis(20));
     };
 
-    let stderr = stderr.join().expect("stderr reader does not panic")?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(BuildError::Rejected(
-            String::from_utf8_lossy(&stderr).into_owned(),
-        ))
+    cargo(&["--bin", "candidate-host", "--features", "host"])?;
+    let host = NamedTempFile::new()?.into_temp_path();
+    fs::copy(target_dir.join("release/candidate-host"), &host)?;
+
+    cargo(&[
+        "--bin",
+        "candidate-image",
+        "--features",
+        "image",
+        "--target",
+        TARGET,
+    ])?;
+    let image = fs::read(target_dir.join(TARGET).join("release/candidate-image"))?;
+
+    Ok(Built {
+        host,
+        table_bytes: constant_bytes(&image)?,
+    })
+}
+
+/// Takes a free build folder, or waits for one.
+fn lock_slot(root: &Path) -> io::Result<(PathBuf, File)> {
+    let open = |slot: usize| {
+        let folder = root.join(slot.to_string());
+        fs::create_dir_all(&folder)?;
+        let lock = File::create(folder.join("crosim.lock"))?;
+        io::Result::Ok((folder, lock))
+    };
+    for slot in 0..SLOTS {
+        let (folder, lock) = open(slot)?;
+        if lock.try_lock().is_ok() {
+            return Ok((folder, lock));
+        }
     }
+    let (folder, lock) = open(id() as usize % SLOTS)?;
+    lock.lock()?;
+    Ok((folder, lock))
+}
+
+/// Loaded data that is neither code nor writable.
+fn constant_bytes(image: &[u8]) -> object::Result<u64> {
+    let kind = elf::SHF_ALLOC | elf::SHF_WRITE | elf::SHF_EXECINSTR;
+    Ok(object::File::parse(image)?
+        .sections()
+        // Tables for unwinding, which firmware never does.
+        .filter(|s| !s.name().is_ok_and(|name| name.starts_with(".ARM")))
+        .filter(|s| {
+            matches!(s.flags(), SectionFlags::Elf { sh_flags, .. }
+                if sh_flags & kind == elf::SHF_ALLOC)
+        })
+        .map(|s| s.size())
+        .sum())
 }

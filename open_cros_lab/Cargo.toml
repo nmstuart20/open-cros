@@ -11,3 +11,7 @@ publish = false
 # Panics in a candidate end the process instead of unwinding (SPEC §10.2).
 [profile.release]
 panic = "abort"
+
+# The gates correlate long signals, which takes seconds without optimization.
+[profile.dev]
+opt-level = 1

@@ -202,7 +202,8 @@ ear(n)    = target_good(n) + g_snr * noise_good(n)
 
 - `L_fixed`: device delay outside the algorithm (§6.3)
 - `h_speaker`: speaker response. Flat 200 Hz to 7 kHz **[ASSUMED]**. The Halo uses bone conduction, so its real response and level need measuring.
-- `limiter`: fixed, outside the evolved code (§11)
+- `limiter`: fixed, outside the evolved code (§11). Same as the firmware's: instant attack, 100 ms release, hard clip at 85 dB SPL peak.
+- Digital full scale is 120 dB SPL peak for both the microphones and the speaker **[ASSUMED]**, so an algorithm with a gain of 1 plays the deaf side at its natural level.
 
 ---
 
@@ -264,7 +265,7 @@ A new `Algo` is created for every scene. It never receives scene IDs, labels, se
 | Macros | allowlist only | AST check with `syn` |
 | State size | 64 KiB | `size_of::<Algo>()` |
 | Constant tables | 128 KiB | linked section size |
-| Stack | 16 KiB **[ASSUMED]** | target build |
+| Stack | 16 KiB **[ASSUMED]** | roughly, by a small stack on the host; target build in M7 |
 | Source length | 20,000 characters | OpenEvolve config |
 | Output | finite, within ±1.0 full scale | runner |
 
@@ -280,7 +281,7 @@ End-to-end budget, mic to speaker: **5 ms**.
 | One input block | 1 ms |
 | Algorithm | 2 ms maximum |
 
-`L_fixed` is therefore 3 ms, or 48 samples. The algorithm only ever receives the current block, so it cannot look ahead. It *can* add delay by buffering. The gate measures that by cross-correlating its output with the deaf-side input, and rejects anything over 32 samples.
+`L_fixed` is therefore 3 ms, or 48 samples. The algorithm only ever receives the current block, so it cannot look ahead. It *can* add delay by buffering. The gate measures that by cross-correlating its output with each input while playing independent noise to the two sides, and rejects anything over 32 samples.
 
 The stock Teensy Audio Library uses 128-sample blocks at 44.1 kHz, about 2.9 ms each. It will need a smaller block to meet this budget.
 

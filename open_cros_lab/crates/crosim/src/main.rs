@@ -3,20 +3,18 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::ExitCode,
-    time::Duration,
 };
 
 use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser, Subcommand};
 use crosim::{
-    build::{BuildError, build},
+    Failure,
     catalog::{self, Split, sha256_hex},
-    lint::lint,
+    gate,
+    run::{load_scenes, run},
     scene::{self, Inputs},
     template::{Side, Template},
 };
-
-const BUILD_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The candidate broke a rule.
 const REJECTED: u8 = 1;
@@ -32,11 +30,24 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Check a candidate's source, then compile it. Exits 0 on pass, 1 if the
-    /// candidate is rejected and 2 if the check could not run.
+    /// Check that a candidate follows every rule: source, build, size, output and
+    /// delay. Exits 0 on pass, 1 if the candidate is rejected and 2 if the check
+    /// could not run.
     ///
-    /// Not a sandbox: this never runs the candidate, but does compile it.
+    /// Not a sandbox: this compiles the candidate and runs it.
     Gate { candidate: PathBuf },
+    /// Gate a candidate, then write what the good ear hears with it in each scene.
+    /// Exits like `gate`.
+    Run {
+        candidate: PathBuf,
+        #[command(flatten)]
+        scenes: SceneArgs,
+    },
+    /// Write what the good ear hears in each scene with no device.
+    Unaided {
+        #[command(flatten)]
+        scenes: SceneArgs,
+    },
     /// Expand templates into scene manifests, one line of JSON each. The hash of
     /// a scene is the SHA-256 of its line.
     Gen(GenArgs),
@@ -67,17 +78,61 @@ struct GenArgs {
     deaf_side: Option<Side>,
 }
 
+#[derive(Args)]
+struct SceneArgs {
+    /// Manifests from `crosim gen`
+    #[arg(long)]
+    scenes: PathBuf,
+    /// Where render.py put their audio
+    #[arg(long, default_value = "cache/scenes")]
+    cache: PathBuf,
+    /// Folder for the results, one `<scene hash>.wav` each, in pascals
+    #[arg(long)]
+    out: PathBuf,
+}
+
 fn main() -> ExitCode {
-    match Cli::parse().command {
-        Command::Gate { candidate } => gate(&candidate),
-        Command::Gen(args) => match generate(&args) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("error: {e:#}");
-                TOOL_ERROR.into()
-            }
-        },
+    let result = match Cli::parse().command {
+        Command::Gate { candidate } => check(&candidate).map(drop),
+        Command::Run { candidate, scenes } => {
+            check(&candidate).and_then(|passed| run_scenes(&scenes, Some(&passed.built.host)))
+        }
+        Command::Unaided { scenes } => run_scenes(&scenes, None),
+        Command::Gen(args) => generate(&args).map_err(Failure::Tool),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(Failure::Rejected { gate, detail }) => {
+            eprintln!("rejected ({gate}): {detail}");
+            REJECTED.into()
+        }
+        Err(Failure::Tool(e)) => {
+            eprintln!("error: {e:#}");
+            TOOL_ERROR.into()
+        }
     }
+}
+
+fn check(candidate: &Path) -> Result<gate::Passed, Failure> {
+    let source = fs::read_to_string(candidate)
+        .with_context(|| format!("candidate {}", candidate.display()))?;
+    let passed = gate::check(&source)?;
+    let delay = match passed.delay {
+        Some(samples) => format!("{samples} samples of delay"),
+        None => "silent on every probe".into(),
+    };
+    println!(
+        "pass: {delay}, {} bytes of tables",
+        passed.built.table_bytes
+    );
+    Ok(passed)
+}
+
+fn run_scenes(args: &SceneArgs, host: Option<&Path>) -> Result<(), Failure> {
+    let scenes = load_scenes(&args.scenes, &args.cache)?;
+    run(&scenes, host, &args.out)?;
+    println!("{} scenes written to {}", scenes.len(), args.out.display());
+    Ok(())
 }
 
 fn generate(args: &GenArgs) -> Result<()> {
@@ -127,41 +182,4 @@ fn generate(args: &GenArgs) -> Result<()> {
         );
     }
     fs::write(&args.out, lines).with_context(|| format!("out {}", args.out.display()))
-}
-
-fn gate(candidate: &Path) -> ExitCode {
-    let source = match fs::read_to_string(candidate) {
-        Ok(source) => source,
-        Err(e) => {
-            eprintln!("error: cannot read {}: {e}", candidate.display());
-            return TOOL_ERROR.into();
-        }
-    };
-
-    let violations = lint(&source);
-    if !violations.is_empty() {
-        for violation in violations {
-            eprintln!("rejected (lint): {violation}");
-        }
-        return REJECTED.into();
-    }
-
-    match build(&source, BUILD_TIMEOUT) {
-        Ok(()) => {
-            println!("pass");
-            ExitCode::SUCCESS
-        }
-        Err(BuildError::Rejected(log)) => {
-            eprintln!("rejected (build):\n{log}");
-            REJECTED.into()
-        }
-        Err(BuildError::TimedOut(limit)) => {
-            eprintln!("rejected (build): did not finish in {limit:?}");
-            REJECTED.into()
-        }
-        Err(BuildError::Tool(e)) => {
-            eprintln!("error: cannot build: {e}");
-            TOOL_ERROR.into()
-        }
-    }
 }

@@ -10,3 +10,20 @@ publish.workspace = true
 [dependencies]
 cros-abi = { path = "../cros-abi" }
 libm = { version = "0.2.16", default-features = false }
+
+[features]
+host = []
+image = []
+
+# Runs the candidate on this computer. `crosim` feeds it.
+[[bin]]
+name = "candidate-host"
+path = "src/bin/host.rs"
+required-features = ["host"]
+
+# Links the candidate for a Cortex-M so its size can be measured. Never run.
+[[bin]]
+name = "candidate-image"
+path = "src/bin/image.rs"
+required-features = ["image"]
+test = false

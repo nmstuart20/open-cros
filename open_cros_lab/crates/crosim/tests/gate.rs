@@ -4,10 +4,10 @@ use std::{
     fs,
     path::Path,
     process::{Command, Output},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-use crosim::build::{BuildError, build};
+use crosim::{Failure, build::build, gate::check, host::play};
 
 const PLAIN_CROS: &str = include_str!("../../../candidates/b2_plain_cros.rs");
 const LIMIT: Duration = Duration::from_secs(120);
@@ -57,7 +57,7 @@ fn unsafe_is_rejected_by_the_lint_and_by_the_compiler() {
     assert_rejected(&gate(&source), "rejected (lint): line 21: `unsafe`");
 
     // The second layer must hold even if the lint misses something.
-    let Err(BuildError::Rejected(log)) = build(&source, LIMIT) else {
+    let Err(Failure::Rejected { detail: log, .. }) = build(&source, LIMIT) else {
         panic!("the compiler accepted unsafe code");
     };
     assert!(
@@ -118,15 +118,144 @@ fn endless_const_code_times_out() {
     let source = with(
         "#[allow(long_running_const_eval)] pub const N: u32 = { let mut n = 0u32; loop { n ^= 1; } };",
     );
-    let limit = Duration::from_secs(5);
-    let start = Instant::now();
-    let result = build(&source, limit);
-    assert!(matches!(result, Err(BuildError::TimedOut(_))), "{result:?}");
-    assert!(start.elapsed() < limit + Duration::from_secs(5));
+    let Err(Failure::Rejected { gate, detail }) = build(&source, Duration::from_secs(5)) else {
+        panic!("endless code compiled");
+    };
+    assert_eq!(gate, "build");
+    assert!(detail.contains("did not finish"), "{detail}");
 }
 
 #[test]
 fn a_missing_file_is_a_tool_error_not_a_rejection() {
     let output = gate_path(Path::new("no/such/candidate.rs"));
     assert_eq!(output.status.code(), Some(2));
+}
+
+/// Plain CROS with its `process` body replaced.
+fn processing(body: &str) -> String {
+    let start = PLAIN_CROS.find("        for n in").unwrap();
+    let end = PLAIN_CROS.find("    }\n}\n// EVOLVE-BLOCK-END").unwrap();
+    format!("{}{body}\n{}", &PLAIN_CROS[..start], &PLAIN_CROS[end..])
+}
+
+/// Copies one side to the output, `samples` later.
+fn delaying(side: &str, samples: usize) -> String {
+    format!(
+        "use cros_abi::{{Block, Out, BLOCK}};
+        pub struct Algo {{ line: [f32; {samples}], at: usize }}
+        impl Algo {{
+            pub const fn new() -> Self {{ Self {{ line: [0.0; {samples}], at: 0 }} }}
+            pub fn process(&mut self, x: &Block, y: &mut Out) {{
+                for n in 0..BLOCK {{
+                    y[n] = self.line[self.at];
+                    self.line[self.at] = x.{side}[n];
+                    self.at = (self.at + 1) % {samples};
+                }}
+            }}
+        }}"
+    )
+}
+
+#[track_caller]
+fn assert_fails(source: &str, expected_gate: &str, expected: &str) {
+    match check(source) {
+        Err(Failure::Rejected { gate, detail }) => {
+            assert_eq!(gate, expected_gate, "{detail}");
+            assert!(detail.contains(expected), "{detail}");
+        }
+        other => panic!("expected a rejection, got {other:?}"),
+    }
+}
+
+#[test]
+fn delay_is_measured_exactly_on_either_side() {
+    assert_eq!(check(PLAIN_CROS).unwrap().delay, Some(0));
+    for side in ["deaf", "good"] {
+        assert_eq!(check(&delaying(side, 32)).unwrap().delay, Some(32));
+        assert_fails(&delaying(side, 33), "delay", "adds 33 samples");
+    }
+}
+
+#[test]
+fn delay_cannot_be_hidden() {
+    // Longer than the search range.
+    assert_fails(&delaying("deaf", 4000), "delay", "does not follow");
+    // Only when the good side is quiet.
+    let sometimes = delaying("deaf", 40).replace(
+        "y[n] = self.line[self.at];",
+        "y[n] = if x.good.iter().all(|g| g.abs() < 1.5e-3) { self.line[self.at] } else { x.deaf[n] };",
+    );
+    assert_fails(&sometimes, "delay", "adds 40 samples");
+}
+
+#[test]
+fn mute_passes_with_no_delay_to_measure() {
+    let mute = include_str!("../../../candidates/b1_mute.rs");
+    assert_eq!(check(mute).unwrap().delay, None);
+}
+
+#[test]
+fn bad_output_is_rejected() {
+    assert_fails(&processing("y.fill(f32::NAN);"), "output", "NaN");
+    assert_fails(&processing("y.fill(f32::INFINITY);"), "output", "inf");
+    assert_fails(&processing("y.fill(-1.001);"), "output", "outside");
+}
+
+#[test]
+fn panics_and_stack_overflow_are_rejected() {
+    assert_fails(&processing("panic!(\"on purpose\")"), "run", "on purpose");
+
+    let stack = |bytes: usize| {
+        processing(&format!(
+            "let big = core::hint::black_box([1u8; {bytes}]);
+             y[0] = 1e-6 * big[self.gain as usize] as f32 + x.deaf[0];
+             y[1..].copy_from_slice(&x.deaf[1..]);"
+        ))
+    };
+    assert!(check(&stack(12 * 1024)).is_ok());
+    assert_fails(&stack(200 * 1024), "run", "crashed");
+}
+
+#[test]
+fn an_endless_loop_times_out() {
+    let source = processing("loop { core::hint::spin_loop(); }");
+    let built = build(&source, LIMIT).unwrap();
+    let silence = [0.0; 16];
+    let result = play(&built.host, &silence, &silence, Duration::from_secs(1));
+    let Err(Failure::Rejected { gate, detail }) = result else {
+        panic!("an endless loop finished");
+    };
+    assert_eq!(gate, "run");
+    assert!(detail.contains("did not finish"), "{detail}");
+}
+
+#[test]
+fn large_constant_tables_are_rejected() {
+    // Every entry differs and is reachable, so nothing can be optimized away.
+    let table = |entries: usize| {
+        format!(
+            "{}\nconst TABLE: [u32; {entries}] = {{
+                let mut t = [0; {entries}];
+                let mut i = 0;
+                while i < {entries} {{ t[i] = (i as u32).wrapping_mul(2654435761); i += 1; }}
+                t
+            }};",
+            processing(&format!(
+                "let i = x.good[0].to_bits() as usize % {entries};
+                 y.copy_from_slice(&x.deaf);
+                 y[0] += 1e-20 * TABLE[i] as f32;"
+            ))
+        )
+    };
+    let passed = check(&table(16 * 1024)).unwrap();
+    let bytes = passed.built.table_bytes;
+    assert!((64 * 1024..70 * 1024).contains(&bytes), "{bytes}");
+    assert_fails(&table(33 * 1024), "tables", "the limit is 131072");
+}
+
+#[test]
+fn the_candidate_must_build_for_the_target() {
+    // Fine on a 64-bit computer, but the Cortex-M has 32-bit addresses.
+    let source = with("pub const N: usize = 1 << 40;");
+    assert_fails(&source, "build", "overflow");
 }

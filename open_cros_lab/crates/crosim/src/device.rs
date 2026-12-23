@@ -1,0 +1,260 @@
+//! Everything between the room and the ear except the algorithm (SPEC §5.2).
+//!
+//! Sound is in pascals. Inside the device, ±1.0 is digital full scale.
+
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
+
+use cros_abi::FS;
+use rand_chacha::{
+    ChaCha8Rng,
+    rand_core::{Rng, SeedableRng},
+};
+
+/// Pressure at digital full scale, 120 dB SPL peak, for both the microphones and
+/// the speaker. An algorithm with a gain of 1 therefore plays the deaf side at its
+/// natural level. **Assumed.**
+pub const FULL_SCALE_PA: f32 = 20.0;
+
+/// Delay outside the algorithm: 3 ms (SPEC §6.3).
+pub const FIXED_DELAY: usize = 48;
+
+/// 85 dB SPL peak, the firmware ceiling in PLAN.md §3.1.
+pub const CEILING_PA: f32 = 0.355_656;
+
+/// Same as `kLimiterReleaseMs` in lib/cros_core.
+const RELEASE_S: f64 = 0.1;
+
+/// 26 dB SPL per microphone, from the Halo's T5838 (SPEC §5.1).
+const SELF_NOISE_PA: f64 = 3.990_5e-4;
+
+/// Rendered sound at each ear, noise at 0 dB SNR.
+pub struct Stems {
+    pub target_good: Vec<f32>,
+    pub target_deaf: Vec<f32>,
+    pub noise_good: Vec<f32>,
+    pub noise_deaf: Vec<f32>,
+}
+
+impl Stems {
+    /// The good ear with no device. Room sound reaches it whatever the device does.
+    pub fn unaided(&self, snr_db: f64) -> Vec<f32> {
+        mix(&self.target_good, &self.noise_good, snr_db)
+    }
+
+    /// What the two microphones hear, `(good, deaf)`, in digital full scale.
+    pub fn microphones(&self, snr_db: f64, seed: u32) -> (Vec<f32>, Vec<f32>) {
+        let mut rng = ChaCha8Rng::seed_from_u64(u64::from(seed));
+        let mut microphone = |target: &[f32], noise: &[f32]| -> Vec<f32> {
+            mix(target, noise, snr_db)
+                .into_iter()
+                .map(|x| {
+                    let x = f64::from(x) + SELF_NOISE_PA * gaussian(&mut rng);
+                    (x as f32 / FULL_SCALE_PA).clamp(-1.0, 1.0)
+                })
+                .collect()
+        };
+        let good = microphone(&self.target_good, &self.noise_good);
+        let deaf = microphone(&self.target_deaf, &self.noise_deaf);
+        (good, deaf)
+    }
+}
+
+fn mix(target: &[f32], noise: &[f32], snr_db: f64) -> Vec<f32> {
+    let gain = libm::pow(10.0, -snr_db / 20.0) as f32;
+    target
+        .iter()
+        .zip(noise)
+        .map(|(t, n)| t + gain * n)
+        .collect()
+}
+
+/// Adds the algorithm's output to the open ear, through the speaker, the limiter
+/// and the fixed delay.
+pub fn aided(unaided: &[f32], output: &[f32]) -> Vec<f32> {
+    let mut speaker = Speaker::new();
+    let mut limiter = Limiter::new();
+    let device: Vec<f32> = output
+        .iter()
+        .map(|&y| limiter.process(speaker.process(y) * FULL_SCALE_PA))
+        .collect();
+    let delayed = std::iter::repeat_n(&0.0, FIXED_DELAY).chain(&device);
+    unaided.iter().zip(delayed).map(|(x, y)| x + y).collect()
+}
+
+/// Flat from 200 Hz to 7 kHz. **Assumed** (SPEC §5.2).
+struct Speaker([Biquad; 2]);
+
+impl Speaker {
+    fn new() -> Self {
+        Self([Biquad::high_pass(200.0), Biquad::low_pass(7000.0)])
+    }
+
+    fn process(&mut self, x: f32) -> f32 {
+        self.0
+            .iter_mut()
+            .fold(f64::from(x), |x, biquad| biquad.process(x)) as f32
+    }
+}
+
+/// Second-order Butterworth section.
+struct Biquad {
+    b: [f64; 3],
+    a: [f64; 2],
+    state: [f64; 2],
+}
+
+impl Biquad {
+    fn high_pass(cutoff_hz: f64) -> Self {
+        Self::new(cutoff_hz, |cos| [1.0 + cos, -2.0 * (1.0 + cos), 1.0 + cos])
+    }
+
+    fn low_pass(cutoff_hz: f64) -> Self {
+        Self::new(cutoff_hz, |cos| [1.0 - cos, 2.0 * (1.0 - cos), 1.0 - cos])
+    }
+
+    fn new(cutoff_hz: f64, twice_b: impl Fn(f64) -> [f64; 3]) -> Self {
+        let w = 2.0 * PI * cutoff_hz / FS as f64;
+        let cos = libm::cos(w);
+        let alpha = libm::sin(w) * FRAC_1_SQRT_2;
+        let a0 = 1.0 + alpha;
+        Self {
+            b: twice_b(cos).map(|b| b / 2.0 / a0),
+            a: [-2.0 * cos / a0, (1.0 - alpha) / a0],
+            state: [0.0; 2],
+        }
+    }
+
+    fn process(&mut self, x: f64) -> f64 {
+        let y = self.b[0] * x + self.state[0];
+        self.state[0] = self.b[1] * x - self.a[0] * y + self.state[1];
+        self.state[1] = self.b[2] * x - self.a[1] * y;
+        y
+    }
+}
+
+/// The firmware's `PeakLimiter` and the hard clip that follows it: instant attack,
+/// exponential release, no lookahead.
+struct Limiter {
+    release: f32,
+    envelope: f32,
+}
+
+impl Limiter {
+    fn new() -> Self {
+        Self {
+            release: libm::exp(-1.0 / (RELEASE_S * FS as f64)) as f32,
+            envelope: 0.0,
+        }
+    }
+
+    fn process(&mut self, x: f32) -> f32 {
+        self.envelope = x.abs().max(self.envelope * self.release);
+        let gain = if self.envelope > CEILING_PA {
+            CEILING_PA / self.envelope
+        } else {
+            1.0
+        };
+        (x * gain).clamp(-CEILING_PA, CEILING_PA)
+    }
+}
+
+/// Standard normal, by the Box-Muller method.
+pub fn gaussian(rng: &mut ChaCha8Rng) -> f64 {
+    let mut unit = || (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64;
+    let radius = libm::sqrt(-2.0 * libm::log(1.0 - unit()));
+    radius * libm::cos(2.0 * PI * unit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rms(x: &[f32]) -> f64 {
+        let sum: f64 = x.iter().map(|&x| f64::from(x).powi(2)).sum();
+        (sum / x.len() as f64).sqrt()
+    }
+
+    fn tone(hz: f64, amplitude: f32) -> Vec<f32> {
+        (0..FS)
+            .map(|n| amplitude * (2.0 * PI * hz * n as f64 / FS as f64).sin() as f32)
+            .collect()
+    }
+
+    /// The device alone, with nothing in the room.
+    fn device(output: &[f32]) -> Vec<f32> {
+        aided(&vec![0.0; output.len()], output)
+    }
+
+    #[test]
+    fn silent_output_leaves_the_ear_untouched() {
+        let ear = tone(440.0, 0.1);
+        assert_eq!(aided(&ear, &vec![0.0; ear.len()]), ear);
+    }
+
+    #[test]
+    fn sound_arrives_after_exactly_the_fixed_delay() {
+        let mut click = vec![0.0; 200];
+        click[0] = 0.001;
+        let ear = device(&click);
+        assert!(ear[..FIXED_DELAY].iter().all(|&y| y == 0.0));
+        assert!(ear[FIXED_DELAY] > 0.0);
+    }
+
+    #[test]
+    fn the_speaker_is_flat_in_its_band() {
+        let level = |hz| {
+            let ear = device(&tone(hz, 0.001));
+            20.0 * (rms(&ear[2000..]) / (0.02 / 2f64.sqrt())).log10()
+        };
+        for hz in [400.0, 1000.0, 3000.0, 5000.0] {
+            assert!(level(hz).abs() < 0.5, "{hz} Hz: {} dB", level(hz));
+        }
+        for hz in [200.0, 7000.0] {
+            assert!((level(hz) + 3.0).abs() < 0.2, "{hz} Hz: {} dB", level(hz));
+        }
+        assert!(level(50.0) < -20.0);
+    }
+
+    #[test]
+    fn nothing_gets_past_the_ceiling() {
+        for hz in [300.0, 997.0, 6000.0] {
+            let ear = device(&tone(hz, 1.0));
+            let peak = ear.iter().fold(0f32, |peak, y| peak.max(y.abs()));
+            assert!(peak <= CEILING_PA && peak > 0.9 * CEILING_PA, "{peak}");
+        }
+        let ceiling_db = 20.0 * (f64::from(CEILING_PA) / 20e-6).log10();
+        assert!((ceiling_db - 85.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn microphones_add_only_their_own_noise() {
+        let silent = || vec![0.0; FS];
+        let stems = Stems {
+            target_good: silent(),
+            target_deaf: tone(1000.0, 0.1),
+            noise_good: silent(),
+            noise_deaf: silent(),
+        };
+        let (good, deaf) = stems.microphones(0.0, 7);
+        let self_noise_db = 20.0 * (rms(&good) * f64::from(FULL_SCALE_PA) / 20e-6).log10();
+        assert!((self_noise_db - 26.0).abs() < 0.2, "{self_noise_db}");
+        assert!((rms(&deaf) * f64::from(FULL_SCALE_PA) - 0.1 / 2f64.sqrt()).abs() < 1e-3);
+
+        assert_eq!(stems.microphones(0.0, 7).0, good);
+        assert_ne!(stems.microphones(0.0, 8).0, good);
+        // Self-noise is electrical, so it never reaches the open ear directly.
+        assert!(stems.unaided(0.0).iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
+    fn snr_scales_the_noise() {
+        let stems = Stems {
+            target_good: vec![0.0; FS],
+            target_deaf: vec![0.0; FS],
+            noise_good: vec![0.1; FS],
+            noise_deaf: vec![0.1; FS],
+        };
+        assert!((stems.unaided(20.0)[0] - 0.01).abs() < 1e-7);
+        assert!((stems.unaided(-6.0)[0] - 0.1995).abs() < 1e-4);
+    }
+}

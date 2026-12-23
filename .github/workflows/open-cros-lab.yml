@@ -22,8 +22,9 @@ jobs:
       - run: rustup toolchain install # version, components and targets: rust-toolchain.toml
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked -p cros-candidate --features host --bin candidate-host -- -D warnings
+      - run: cargo clippy --locked -p cros-candidate --features image --bin candidate-image --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo test --locked
-      - run: cargo build --locked -p cros-candidate --target thumbv7em-none-eabihf
 
   python:
     runs-on: ubuntu-latest
