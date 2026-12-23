@@ -6,7 +6,11 @@
 #include <cctype>
 #include <cstring>
 
+#ifdef CROS_PREVIEW_BUILD
+#include "../preview/session.h"
+#else
 #include "calibration_store.h"
+#endif
 #include "codec.h"
 #include "cros/calibration.h"
 #include "cros/control.h"
@@ -85,8 +89,13 @@ AudioConnection g_patch_route_in(g_mics, cros::kRouteInputChannel, g_route, 0);
 AudioConnection g_patch_route_out(g_route, 0, g_out,
                                   cros::kRouteOutputChannel);
 
+#ifdef CROS_PREVIEW_BUILD
+preview::Session g_preview;
+cros::ControlOutput g_preview_output;
+#else
 cros::Calibration g_cal;
 cros::CalStatus g_cal_status = cros::CalStatus::kBlank;
+#endif
 cros::OutputController* g_ctl = nullptr;  // built in setup() from g_cal
 cros::ProgressGate g_wdt_gate;
 cros::StallDetector g_stall(kAudioStallMs);
@@ -141,6 +150,11 @@ void printBanner() {
   Serial.printf("codec SGTL5000 %s | headphone gain %s dB | analog bypass "
                 "off | line out muted\n",
                 codec::ok() ? "OK" : "NOT FOUND (output stays muted)", buf);
+#ifdef CROS_PREVIEW_BUILD
+  Serial.println("BENCH PREVIEW ONLY | keep EarPod away from ears | EEPROM ignored");
+  Serial.println("0 dB gain | -40 dBFS digital ceiling | acoustic level unknown");
+  Serial.println("slider down until ARMED, type preview start, then raise (30 s max)");
+#else
   if (g_cal_status == cros::CalStatus::kOk) {
     char ceil[16], maxg[16];
     cros::formatSignedTenths(ceil, sizeof(ceil), g_cal.ceiling_dbfs);
@@ -152,6 +166,7 @@ void printBanner() {
                   "fixture-derived calibration is written\n",
                   cros::calStatusName(g_cal_status));
   }
+#endif
   Serial.printf("slider pin %d (A10) | bottom = mute | raise after resting at "
                 "the bottom to unmute\n", kPinSlider);
   Serial.printf("watchdog %s %lu ms | last reset %s\n",
@@ -169,8 +184,13 @@ void printBanner() {
 
 void printHelp() {
   Serial.println("# commands (type, then Enter):");
+#ifdef CROS_PREVIEW_BUILD
+  Serial.println("#   preview start   authorize one 30 s bench run while ARMED");
+  Serial.println("#   m | mute        cancel preview and disarm");
+#else
   Serial.println("#   m | mute     mute and disarm; pull the slider down, "
                  "then raise it, to unmute");
+#endif
   Serial.println("#   s | status   print the control status line now");
   Serial.println("#   h | help     this list");
 #ifdef CROS_FIXTURE_BUILD
@@ -181,14 +201,21 @@ void printHelp() {
 
 void printStatus() {
   cros::StatusView v;
+#ifdef CROS_PREVIEW_BUILD
+  v.control = g_preview_output;
+  v.cal_ignored = true;
+  v.ceiling_dbfs = preview::kCeilingDbfs;
+  Serial.print(g_preview.enabled() ? "PREVIEW enabled | " : "PREVIEW locked | ");
+#else
   v.control = g_ctl->output();
-  v.gain_silent = g_route.gainSilent();
-  v.gain_now_db = g_route.gainNowDb();
   v.cal = g_cal_status;
   v.ceiling_dbfs = g_cal_status == cros::CalStatus::kOk
                        ? g_cal.ceiling_dbfs
                        : cros::kCeilingDbfsMin;
   v.max_gain_db = g_cal_status == cros::CalStatus::kOk ? g_cal.max_gain_db : 0;
+#endif
+  v.gain_silent = g_route.gainSilent();
+  v.gain_now_db = g_route.gainNowDb();
   v.codec_ok = codec::ok();
   v.codec_hp_muted = codec::headphoneMuted();
   const cros::RouteStats rs = g_route.takeStats();
@@ -211,14 +238,32 @@ void printHealth(uint32_t now_ms, uint32_t updates) {
                 static_cast<double>(AudioProcessorUsageMax()));
 }
 
+void applyOutput();
+
 void dispatchLine(const char* line) {
   if (line[0] == '\0') return;
   if (!strcmp(line, "m") || !strcmp(line, "mute")) {
     g_ctl->serialMute();
+#ifdef CROS_PREVIEW_BUILD
+    g_preview.cancel();
+    applyOutput();
+    Serial.println("# preview cancelled, MUTED");
+#else
     Serial.println("# MUTED by serial; pull the slider down, then raise it, "
                    "to unmute");
+#endif
     return;
   }
+#ifdef CROS_PREVIEW_BUILD
+  if (!strcmp(line, "preview start")) {
+    if (g_preview.start(millis(), g_ctl->output(), g_watchdog_ok && serialOpen())) {
+      Serial.println("# preview enabled for 30 s, raise slider to play");
+    } else {
+      Serial.println("# refused: need idle preview, slider down ARMED and watchdog OK");
+    }
+    return;
+  }
+#endif
   if (!strcmp(line, "s") || !strcmp(line, "status")) {
     printStatus();
     return;
@@ -232,7 +277,8 @@ void dispatchLine(const char* line) {
 }
 
 void pollSerial() {
-  while (Serial.available() > 0) {
+  // Return to the mute and timeout checks even under continuous input.
+  for (size_t n = 0; n < sizeof(g_line) && Serial.available() > 0; ++n) {
     const int c = Serial.read();
     if (c == '\r' || c == '\n') {
       g_line[g_line_len] = '\0';
@@ -254,7 +300,12 @@ void pollSerial() {
 // the DSP first (silent within one block) and then the codec; unmute opens
 // the codec while the DSP gain is still zero, then the gain ramps up.
 void applyOutput() {
+#ifdef CROS_PREVIEW_BUILD
+  g_preview_output = g_preview.update(millis(), g_ctl->output(), serialOpen());
+  const auto& c = g_preview_output;
+#else
   const cros::ControlOutput& c = g_ctl->output();
+#endif
   if (c.muted) {
     if (!g_applied_muted) {
       g_route.setGain(c.target_gain_db, true);
@@ -324,14 +375,19 @@ void setup(CommandHook extra_commands) {
   CORE_PIN4_PADCONFIG = kClockPadConfig;
   AudioMemory(kAudioMemoryBlocks);
 
+#ifdef CROS_PREVIEW_BUILD
+  g_route.setCeilingDbfs(preview::kCeilingDbfs);
+  static cros::OutputController controller(cros::SliderConfig(), 0.0f, false);
+#else
   // Calibration: without a valid record the output never unmutes, and the
   // limiter keeps its most conservative ceiling.
   g_cal_status = calstore::load(&g_cal);
   const bool calibrated = g_cal_status == cros::CalStatus::kOk;
   if (calibrated) g_route.setCeilingDbfs(g_cal.ceiling_dbfs);
-  g_route.setGain(0.0f, true);
   static cros::OutputController controller(
       cros::SliderConfig(), calibrated ? g_cal.max_gain_db : 0.0f, calibrated);
+#endif
+  g_route.setGain(0.0f, true);
   g_ctl = &controller;
 
   analogReadResolution(12);
@@ -385,6 +441,9 @@ void loop() {
   if (open && !g_serial_was_open) printBanner();
   g_serial_was_open = open;
   if (open) pollSerial();
+#ifdef CROS_PREVIEW_BUILD
+  else g_line_len = 0;
+#endif
 
   serviceMeters(now, open);
   if (g_status_timer.due(now) && open) printStatus();

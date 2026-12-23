@@ -89,9 +89,32 @@ reset, a serial mute, a slider fault, a codec fault and an audio stall all
 leave it muted until that happens, so a slider left up at power-up never
 unmutes. Pulling the slider down mutes; raising it again unmutes.
 
+### Live bench preview
+
+Keep the EarPod on the bench, away from ears. Use the verified W3 attenuator.
+The digital limit cannot establish sound pressure or bound analog transients.
+The optional `preview` target ignores EEPROM and has no calibration commands.
+It sends the front mic to the right channel only. The slider switches between
+mute and 0 dB mic gain. Going higher adds no gain. The ramp takes about
+1.5 seconds and the limiter and hard clip use −40 dBFS.
+
+1. Disconnect the headphone plug, lower the slider and exit the monitor with
+   Ctrl-C. Run `pio run -e preview -t upload`, then `pio device monitor -e preview`.
+2. Check for `target preview`, `PREVIEW locked`, `ARMED`, `out MUTED` and
+   `codec OK hp muted`. Connect the attenuated lead with the EarPod on the bench.
+3. Enter `preview start`, then raise the slider. Speak near the front mic.
+   Look for `PREVIEW enabled`, `out ON`, `hp on` and a changing `out pk`.
+   The digital peak is useful even if the EarPod is too quiet to hear.
+4. Lower the slider or enter `m` to stop. Check for `PREVIEW locked` and
+   `out MUTED`. A detected monitor disconnect, fault or 30 seconds from
+   the command also ends the run. The slider can still show `ACTIVE` while
+   locked. Return to the bottom and repeat the command for each run.
+5. To restore normal firmware, mute, disconnect the headphone plug, exit the
+   monitor and run `pio run -e normal -t upload`.
+
 ### Calibration
 
-The output stays muted until the EEPROM holds a valid fixture-derived
+On normal and fixture builds, output stays muted until the EEPROM holds a valid fixture-derived
 calibration. The normal target only reads it. Only the fixture target can
 write it:
 
@@ -117,6 +140,7 @@ change gain.
 | `m` / `mute` | mute and disarm; pull the slider down, then raise it, to unmute |
 | `s` / `status` | print the control status line now |
 | `h` / `help` | list commands |
+| `preview start` | preview only, authorize one run with the slider down |
 | `cal ...` | fixture target only, see above |
 
 ### Reading the serial output

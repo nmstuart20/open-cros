@@ -15,6 +15,7 @@ struct StatusView {
   ControlOutput control;
   bool gain_silent = true;       // output gain currently zero
   float gain_now_db = 0.0f;      // current ramped gain when not silent
+  bool cal_ignored = false;  // bench preview does not read EEPROM
   CalStatus cal = CalStatus::kBlank;
   float ceiling_dbfs = 0.0f;     // limiter ceiling in use
   float max_gain_db = 0.0f;      // top step gain (from calibration)

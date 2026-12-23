@@ -44,6 +44,7 @@ std::size_t formatStatusLine(char* out, std::size_t cap, const StatusView& v) {
   }
 
   const char* cal_part = v.cal == CalStatus::kOk ? "OK" : calStatusName(v.cal);
+  if (v.cal_ignored) cal_part = "ignored";
   int n = std::snprintf(
       out, cap,
       "ctl %s step %ld/%ld %s dB now %s%s | out %s (%s) | slider %ld/%ld | "
