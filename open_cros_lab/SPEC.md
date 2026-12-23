@@ -167,6 +167,36 @@ Splits must not share talkers, noise recordings or rooms. A different seed alone
 
 Record the source, license and hash for every file in `DATA_LICENSES.md`, and review each license before adding data. Candidate sources are LibriSpeech for speech, and MUSAN or DEMAND for noise. Avoid non-commercial data in the core set if the glasses may ever be sold.
 
+### 4.6 Cocktail-party scenes (planned for M5b)
+
+**Goal:** scenes that push algorithms toward following one voice among several. This is a main aim of the project, for the simulator and eventually the device, so these scenes come before the long evolution run. Babble is a blur of voices, so an algorithm can treat it as noise. A few distinct voices are harder, because the unwanted sound is speech too.
+
+| Stratum | Target | Competing sound | What it tests |
+|---|---|---|---|
+| `cocktail_deaf` | front | one talker, deaf side | not sending the wrong voice to the good ear |
+| `cocktail_good` | front | one talker, good side | finding the target on the deaf-side mic |
+| `cocktail_around` | front | 2 to 4 talkers all around, over quiet babble | a busy table |
+| `cocktail_turns` | two partners in front, left and right, taking turns | one talker to the side or behind | following a conversation as it moves |
+
+**Target rule.** These scenes need one, because sound alone can't say which voice matters (§4.3). The rule is that the listener faces the conversation: any talker within 30° of the front is a target, and competing talkers are at least 60° away. The rule is public, so an algorithm may favor sound from the front. In `cocktail_turns`, both partners count as the target.
+
+**Scene details**
+
+- Competing talkers are never the same person as the target, and follow the split rules in §4.4.
+- Levels run from the target being 6 dB louder than each competing talker to 6 dB quieter.
+- Record whether the voices are similar in pitch, and report those scenes separately. Similar voices are the hardest.
+- `cocktail_turns` needs clips of about 10 s, since 3 s is too short for a change of talker.
+
+**Limits to expect**
+
+- The good ear is open, so the device can't remove a competing voice that reaches it directly. It can only add a cleaner copy of the target.
+- With two microphones, separating more than one competing talker by direction alone is hard.
+- HASPI measures how well the target's sound survives. It doesn't measure the confusion of hearing two understandable voices, so listening tests matter more here.
+
+**Scoring.** Report-only at first, outside `J`. Move these strata into fitness only if O2 is at least 0.05 above the best baseline on them (§8). That changes `J`, so decide it in M5b, before the long run, and rescore every baseline. After that, change it only between evolution campaigns.
+
+**Work needed:** allow `kind = "speech"` as noise (`crosim gen` rejects it today), several targets in a scene, longer clips, and voice pitch in the source list.
+
 ---
 
 ## 5. Rendering
@@ -552,9 +582,17 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - `tune.py` with Optuna or CMA-ES to produce B4, then a headroom report
 - *Done when:* the §8 decision is written down with charts per stratum
 
-**M5: OpenEvolve pilot**
-- Adapter, sandbox, 20-iteration run, then 200
+**M5a: OpenEvolve pilot**
+- Adapter, sandbox, 20-iteration run
 - *Done when:* all exploit tests pass and cost per iteration is known
+
+**M5b: Cocktail-party scenes**
+- The four strata in §4.6, with every baseline and O2 scored on them
+- *Done when:* the headroom on each stratum is written down, and moving them into fitness is decided yes or no
+
+**M5c: Long evolution run**
+- 200 iterations, on the fitness decided in M5b
+- *Done when:* the run finishes within budget, and its best program is scored on every stratum, cocktail-party ones included
 
 **M6: Does evolution help?**
 - Compare the best evolved program with B4 on validation, giving tuning the same number of evaluations
@@ -576,6 +614,7 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
 4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope.
 5. When should moving heads and talkers be added? Pyroomacoustics mainly handles static scenes.
+6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets.
 
 ---
 
