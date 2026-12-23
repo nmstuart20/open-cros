@@ -1,0 +1,26 @@
+name: open_cros_lab
+
+on:
+  push:
+    branches: [main]
+    paths: ["open_cros_lab/**", ".github/workflows/open-cros-lab.yml"]
+  pull_request:
+    paths: ["open_cros_lab/**", ".github/workflows/open-cros-lab.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: open_cros_lab
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install # version, components and targets: rust-toolchain.toml
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked -p cros-candidate --target thumbv7em-none-eabihf

@@ -1,0 +1,6 @@
+[package]
+name = "cros-abi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true

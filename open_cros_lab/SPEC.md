@@ -1,0 +1,601 @@
+# open-cros-sim: specification
+
+Status: draft v0.1 (2026-12-22)
+
+An offline acoustic simulator and scoring harness for one-ear hearing. It scores small Rust audio algorithms, and OpenEvolve uses that score to search for better ones.
+
+Items marked **[CHECKED]** were tested against the real packages while writing this spec (Appendix A). Items marked **[ASSUMED]** are starting values that need a measurement.
+
+---
+
+## 1. Goal
+
+A person with single-sided deafness wears glasses with one mic on each side. The device plays sound to the hearing ear. Find an algorithm that decides, moment to moment, what to add to that ear.
+
+**Success:** on held-out scenes, an evolved algorithm
+
+1. beats the tuned hand-written baseline (B4, §8), with a paired bootstrap 95% confidence interval above zero, and
+2. does not harm more scenes than B4 does (§7.4), and
+3. fits the target chip and latency budget.
+
+### Non-goals for v1
+
+- Real-time simulation, moving talkers, or head rotation
+- Acoustic feedback from speaker to mic
+- Neural networks on the Ethos-U55 NPU
+- Restoring sound localization
+- Any medical claim
+
+### Two facts that shape the design
+
+- **The good ear stays open.** Room sound reaches it whatever the device does. The device can only *add* sound, so every score is computed on open-ear sound plus device output.
+- **Silence is a safe answer.** A muted device is never worse than wearing nothing. Fitness must reward benefit, or evolution will find mute.
+
+---
+
+## 2. Design rules
+
+1. **Use existing tools first.** Write new code only where no package fits.
+2. **Rust for** the candidate algorithms, scene schema, mixer, runner, safety gates, fitness and CLI.
+3. **Python for** Pyroomacoustics, HASPI and STOI scoring, and the OpenEvolve adapter.
+4. **Join them with files and subprocesses,** not PyO3. Float32 WAV for audio, JSON for metadata.
+5. **Same inputs, same score.** Every random draw takes an explicit seed.
+6. **Render once, evaluate many times.** Room simulation never runs inside the evolution loop.
+7. **Treat every candidate as hostile.** Evolution will exploit any gap in the scorer.
+
+---
+
+## 3. Architecture
+
+```
+scenes/*.toml
+     |
+     v
+[crosim gen]  Rust: expand templates into seeded scene manifests
+     |
+     v
+[render.py]   Python: Pyroomacoustics + head responses -> cached stems
+     |
+     v
+cache/<scene_hash>/{target_good,target_deaf,noise_good,noise_deaf,ref}.wav
+     |
+     |        candidate.rs  <---- OpenEvolve <---- Claude / Codex / Gemini
+     |             |                   ^
+     v             v                   |
+[crosim run]  Rust: gates, build, stream blocks, add open ear
+     |                                 |
+     v                                 |
+[score.py]    Python: STOI screen, HASPI   ----> metrics + feedback
+```
+
+Rendering is linear, so target and noise are stored as separate stems. SNR is applied at mix time without rendering again.
+
+### Repository layout
+
+```
+open-cros-sim/
+  Cargo.toml                 # workspace
+  crates/
+    cros-abi/                # no_std: Block, Ctx, constants
+    cros-dsp/                # no_std: reviewed FFT, biquad, envelope helpers
+    cros-candidate/          # shim that compiles one candidate file
+    crosim/                  # CLI: gen, gate, run, fitness, report
+  python/
+    render.py  score.py  evaluator.py  tune.py
+    pyproject.toml           # exact version pins + lock file
+  candidates/                # baselines, also used as evolution seeds
+  scenes/                    # dev templates only
+  evolve/config.yaml
+  firmware/                  # later: Teensy C++ host, Halo port
+  DATA_LICENSES.md
+```
+
+The holdout set does **not** live in this repository (§10.3).
+
+---
+
+## 4. Scenes
+
+### 4.1 Template format
+
+```toml
+schema = 1
+name = "restaurant-small"
+seed = 1001
+count = 32
+duration_s = 3.0
+sample_rate = 16000
+
+[listener]
+deaf_side = "left"           # generator can mirror scenes
+position_m = [3.0, 2.5, 1.2]
+
+[room]
+size_m = { min = [4.0, 3.5, 2.5], max = [9.0, 7.0, 3.5] }
+rt60_s = [0.25, 0.8]
+
+[target]
+stratum = "front_noise_deaf"
+azimuth_deg = [-30.0, 30.0]  # 0 = front, positive = left
+distance_m = [0.8, 2.0]
+level_db_spl = [60.0, 68.0]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [60.0, 120.0]
+distance_m = [1.0, 3.0]
+
+[mix]
+snr_db = [-6.0, 9.0]         # defined at head center, before head shadow
+```
+
+`crosim gen` turns this into fully resolved JSON manifests. The scene hash covers the manifest, source audio hashes, head-response file hash, and renderer version.
+
+### 4.2 Strata
+
+Results are always reported per stratum. An average alone can hide harm.
+
+| Stratum | Target | Noise | What it tests |
+|---|---|---|---|
+| `good_noise_deaf` | good side | deaf side | CROS can hurt here |
+| `deaf_noise_good` | deaf side | good side | CROS should help most |
+| `front_noise_deaf` | front | deaf side | common conversation |
+| `front_noise_good` | front | good side | deaf-side mic is cleaner |
+| `front_diffuse` | front | all around | realistic restaurant |
+| `deaf_quiet` | deaf side | very low | basic CROS benefit |
+| `front_quiet` | front | very low | device should do no harm |
+
+### 4.3 Which talker is the target?
+
+The algorithm is never told. In v1 the scored target is a single talker, and side noise is babble or non-speech, so the two can be told apart.
+
+**Swap test (report only).** Two single talkers, one per side, scored twice with the target label swapped. The audio is identical, so no audio-only algorithm can win both. This shows how an algorithm guesses. It is excluded from fitness.
+
+### 4.4 Data splits
+
+| Split | Scenes | Used for | Visible to evolution? |
+|---|---|---|---|
+| `screen` | 64 | Stage 1 | score only |
+| `select` | 48 | Stage 2 | score + feedback |
+| `rank` | 256 | Stage 3 | score + feedback |
+| `validation` | 512 | promotion decisions, by hand | no |
+| `holdout` | 1,000 | once per release | no |
+
+Splits must not share talkers, noise recordings or rooms. A different seed alone is not enough.
+
+### 4.5 Source audio
+
+Record the source, license and hash for every file in `DATA_LICENSES.md`, and review each license before adding data. Candidate sources are LibriSpeech for speech, and MUSAN or DEMAND for noise. Avoid non-commercial data in the core set if the glasses may ever be sold.
+
+---
+
+## 5. Rendering
+
+- **Room:** Pyroomacoustics `ShoeBox`, image-source method. Ray tracing is off in v1 so output is repeatable.
+- **Head:** `MeasuredDirectivityFile` with the MIT KEMAR SOFA file. Needs the extra package `python-sofa`. The file must be vendored, since the package may try to download it. **[CHECKED]** Free to use with citation.
+- **Left/right check:** a test must confirm that a source on the left is louder in the left channel. The SOFA channels are selected by index, not by name. **[CHECKED]**
+- **Units:** samples are in pascals, so absolute level is preserved.
+- **Reference (`ref`):** the dry target speech, delay-aligned to the good ear.
+
+### 5.1 Microphone models
+
+KEMAR measures at the ear. Glasses mics sit on the temples, forward of the ear, so this is a known error. Keep the model swappable:
+
+| Model | Source | When |
+|---|---|---|
+| `kemar_ear` | bundled KEMAR | v1 |
+| `glasses_atf` | measured glasses responses, e.g. SPEAR/EasyCom (check license) | v1.1 |
+| `halo_measured` | your own Halo measurements | before trusting any hardware claim |
+
+Add mic self-noise to the device path only. The Halo's T5838 mics are listed at 68 dBA SNR, which is about 26 dBA SPL of self-noise.
+
+### 5.2 Ear signal
+
+```
+mic_x(n)  = target_x(n) + g_snr * noise_x(n) + self_noise_x(n)      x in {good, deaf}
+out       = algorithm(mic_good, mic_deaf)
+ear(n)    = target_good(n) + g_snr * noise_good(n)
+            + limiter( (h_speaker * out)(n - L_fixed) )
+```
+
+- `L_fixed`: device delay outside the algorithm (§6.3)
+- `h_speaker`: speaker response. Flat 200 Hz to 7 kHz **[ASSUMED]**. The Halo uses bone conduction, so its real response and level need measuring.
+- `limiter`: fixed, outside the evolved code (§11)
+
+---
+
+## 6. Candidate contract
+
+### 6.1 Interface
+
+Candidates are `no_std` Rust. The same source compiles for the simulator and, through a C ABI, for the Teensy's C++ audio code. That keeps Teensy's existing audio libraries while evolved code stays in safe Rust.
+
+`cros-abi`:
+
+```rust
+#![no_std]
+pub const FS: usize = 16_000;
+pub const BLOCK: usize = 16; // 1 ms
+
+pub type Out = [f32; BLOCK];
+
+#[repr(C)]
+pub struct Block {
+    pub good: [f32; BLOCK],
+    pub deaf: [f32; BLOCK],
+}
+```
+
+A complete candidate (plain CROS):
+
+```rust
+// EVOLVE-BLOCK-START
+use cros_abi::{Block, Out, BLOCK};
+
+pub struct Algo {
+    gain: f32,
+}
+
+impl Algo {
+    pub const fn new() -> Self {
+        Self { gain: 1.0 }
+    }
+
+    pub fn process(&mut self, x: &Block, y: &mut Out) {
+        for n in 0..BLOCK {
+            y[n] = self.gain * x.deaf[n];
+        }
+    }
+}
+// EVOLVE-BLOCK-END
+```
+
+A new `Algo` is created for every scene. It never receives scene IDs, labels, seeds, or clean audio.
+
+### 6.2 Limits
+
+| Limit | Value | How it is checked |
+|---|---|---|
+| Unsafe code | none | `#![forbid(unsafe_code)]` |
+| Heap, `std`, I/O | none | `no_std`, no `alloc` |
+| Dependencies | `core`, `cros-abi`, `cros-dsp`, `libm` | build config |
+| Macros | allowlist only | AST check with `syn` |
+| State size | 64 KiB | `size_of::<Algo>()` |
+| Constant tables | 128 KiB | linked section size |
+| Stack | 16 KiB **[ASSUMED]** | target build |
+| Source length | 20,000 characters | OpenEvolve config |
+| Output | finite, within ±1.0 full scale | runner |
+
+**Forbidding unsafe code is not enough.** `include_str!` still compiled under that rule and can read files at build time **[CHECKED]**. Reject `include*!`, `env!`, `option_env!`, `asm!`, `#[path]`, `extern crate` and unknown macros *before* compiling.
+
+### 6.3 Latency
+
+End-to-end budget, mic to speaker: **5 ms**.
+
+| Part | Budget |
+|---|---|
+| Converters, drivers, output buffer | 2 ms **[ASSUMED]** |
+| One input block | 1 ms |
+| Algorithm | 2 ms maximum |
+
+`L_fixed` is therefore 3 ms, or 48 samples. The algorithm only ever receives the current block, so it cannot look ahead. It *can* add delay by buffering. The gate measures that by cross-correlating its output with the deaf-side input, and rejects anything over 32 samples.
+
+The stock Teensy Audio Library uses 128-sample blocks at 44.1 kHz, about 2.9 ms each. It will need a smaller block to meet this budget.
+
+### 6.4 Compute
+
+At 1 ms per block:
+
+| Target | Core | Clock | Cycles per block | Candidate limit (50%) |
+|---|---|---|---|---|
+| Teensy 4.1 | Cortex-M7 | 600 MHz | 600,000 | 300,000 |
+| Halo | Cortex-M55 | 160 MHz **[ASSUMED]** | 160,000 | 80,000 |
+
+- **In the loop:** instruction count on the host, scaled by a measured factor.
+- **For finalists:** real cycle counts on a Teensy using its DWT counter.
+- Calibrate the factor on at least five baselines before trusting the gate. Until then, report compute but don't reject on it.
+
+---
+
+## 7. Scoring
+
+### 7.1 Metrics
+
+| Metric | Package | Role | Measured cost |
+|---|---|---|---|
+| STOI | `pystoi` | cheap screen | about 0.01 s per 3 s scene |
+| HASPI v2 | `pyclarity` | main score | about 2.3 s per 3 s scene |
+
+**[CHECKED]** on one cloud CPU core. HASPI is roughly 200 times slower, which is why the stages exist.
+
+- **HASPI is random by default.** It adds dither from NumPy's global generator. Set `np.random.seed(scene_seed)` before every call, and use the same seed for aided and unaided. **[CHECKED]**
+- **Audiogram:** normal hearing by default. A personal audiogram may be supplied through a local file that is never committed.
+- **Level:** scale so that HASPI's RMS of 1.0 matches its `level1` setting. Don't normalize aided and unaided signals separately, or loudness errors disappear.
+- **STOI must earn its place.** Across all baselines, its rank correlation with HASPI must be at least 0.8. Otherwise replace stage 1 with a small HASPI set.
+
+Both metrics are only predictions of understanding. Listening tests decide what is real.
+
+### 7.2 Fitness
+
+For each scene *i*:
+
+```
+delta_i = score(aided_i) - score(unaided_i)
+```
+
+Over a set of scenes:
+
+```
+J = mean over strata of ( mean delta in stratum )
+    - 2.0 * mean( max(0, -delta_i) over the worst 10% of scenes )
+```
+
+Mute scores `J = 0`. Useful algorithms score above zero, and hurting a few scenes badly is expensive. The weight of 2.0 is a starting choice. Freeze it before the first evolution run.
+
+### 7.3 Stages and score bands
+
+OpenEvolve ranks programs by one number, `combined_score`, even when they stopped at different stages. Without separate bands, a program with a lucky stage 1 score could outrank one that passed stage 3.
+
+With `u = clamp((J + 1) / 2, 0, 1)`:
+
+| Stage | Work | `combined_score` | Continue if |
+|---|---|---|---|
+| 1a | lint, build, gates | `0.0` on failure | all pass |
+| 1b | 64 scenes, STOI | `0.10 + 0.20u` | at least 0.199 (`J >= -0.01`) |
+| 2 | 48 scenes, HASPI | `0.40 + 0.20u` | at least 0.50 (`J >= 0`) |
+| 3 | 256 scenes, HASPI | `0.70 + 0.30u` | end |
+
+Estimated HASPI time on 8 cores is about 14 s for stage 2 and 74 s for stage 3. Unaided scores are cached.
+
+### 7.4 Reported for every candidate
+
+- `J`, plus mean delta per stratum
+- **Harm rate:** share of scenes with `delta < -0.05`
+- Worst five scenes
+- Measured delay, compute estimate, state size
+- Swap-test result
+
+---
+
+## 8. Baselines
+
+| ID | Algorithm | Purpose |
+|---|---|---|
+| B0 | unaided | zero point |
+| B1 | mute | must equal B0 exactly |
+| B2 | plain CROS | today's simple approach |
+| B3 | gate: turn CROS down when the deaf side is noisier | hand-written rule |
+| B4 | B3 with parameters tuned by ordinary search | **the one to beat** |
+| B5 | per-frequency-band version of B3 | stronger evolution seed |
+| O1 | per-scene best of B0 and B2, chosen with the answer key | ceiling for simple switching |
+| O2 | ideal mask using the clean stems | rough ceiling for filtering |
+
+O1 and O2 cheat on purpose. They show how much improvement is available.
+
+**Go/no-go:** if O2 is less than 0.05 above B4 in mean delta, the simulator has too little headroom. Fix the scenes or metric before spending on tokens.
+
+---
+
+## 9. OpenEvolve integration
+
+Pin `openevolve==0.4.1`. It accepts Rust, custom feature dimensions, cascade stages, and a different LLM provider per model. **[CHECKED]**
+
+### 9.1 LLM backends
+
+| Model family | `provider` | Login |
+|---|---|---|
+| Claude | `claude_code` | Claude Code CLI login |
+| Codex | `codex_app_server` | ChatGPT login through the Codex CLI |
+| Gemini | `openai` | API key, using Google's OpenAI-compatible URL |
+
+Any of them can also use the `openai` provider with an API key and a compatible URL. Check that your plan allows automated use before running long loops on a subscription login.
+
+### 9.2 Config
+
+Model names are examples. Set them to whatever is current.
+
+```yaml
+max_iterations: 200
+checkpoint_interval: 10
+random_seed: 42
+language: "rust"
+file_suffix: ".rs"
+diff_based_evolution: true
+full_rewrite_probability: 0.15
+max_code_length: 20000
+enforce_evolve_blocks: true
+
+llm:
+  models:
+    - name: "sonnet"
+      provider: "claude_code"
+      weight: 0.4
+      timeout: 300
+      max_budget_usd: 0.50
+    - name: "gpt-5.3-codex"
+      provider: "codex_app_server"
+      weight: 0.3
+      timeout: 300
+      reasoning_effort: "medium"
+    - name: "gemini-flash-latest"
+      provider: "openai"
+      weight: 0.3
+      timeout: 300
+      api_base: "https://generativelanguage.googleapis.com/v1beta/openai/"
+      api_key: "${GEMINI_API_KEY}"
+
+prompt:
+  include_artifacts: true
+  max_artifact_bytes: 8192
+  system_message: |
+    You design low-latency audio algorithms for people who hear with one ear.
+    Input: 1 ms blocks from a good-side mic and a deaf-side mic.
+    Output: sound ADDED to the good ear, which already hears the room.
+    You cannot cancel sound that reaches the open ear.
+    Improve speech understanding without making any scene worse.
+    Write safe no_std Rust. No heap, no I/O, no new dependencies.
+    Added delay must stay under 2 ms, so avoid long FFT windows.
+
+database:
+  num_islands: 4
+  population_size: 400
+  migration_interval: 25
+  feature_dimensions: ["est_cycles", "mean_gain_db"]
+  feature_bins: 10
+
+evaluator:
+  timeout: 900
+  max_retries: 0
+  cascade_evaluation: true
+  cascade_thresholds: [0.199, 0.50]
+  parallel_evaluations: 1
+```
+
+Start one island from each of B2, B4 and B5 with `island_initial_programs`. Island 0 always uses the program given on the command line.
+
+### 9.3 Evaluator adapter
+
+`evaluator.py` exposes `evaluate_stage1`, `evaluate_stage2`, `evaluate_stage3`, and `evaluate` (all stages, for manual use). Each takes a program path and returns an `EvaluationResult`.
+
+- Every stage must return `combined_score`, `est_cycles` and `mean_gain_db`, including on failure.
+- Feature values must be raw numbers. OpenEvolve does the binning.
+- **Kill your own subprocesses.** OpenEvolve's timeout stops waiting, but doesn't end the evaluation thread. Every child process needs its own shorter timeout.
+- Keep `parallel_evaluations` at 1 and spread scenes across cores inside the evaluator. Raise it only after measuring.
+
+### 9.4 Feedback to the model
+
+Return short, useful text: compiler errors, the gate that failed, per-stratum deltas, and a description of the worst scenes, such as "target front, babble deaf side, 0 dB". Never return file paths, scene IDs, seeds, or validation results.
+
+### 9.5 Budget and repeatability
+
+- Run 20 iterations first, then record cost per iteration and the share of candidates reaching each stage.
+- Set a spending limit with each provider. `max_total_tokens` is a soft limit that counts only the usage backends report.
+- Model output can't be reproduced. Save every prompt, response, program and score. Any program's *score* must be reproducible.
+
+---
+
+## 10. Preventing cheating
+
+### 10.1 Sandbox
+
+Lint, compile and run every candidate in a container with no network, a read-only file system, CPU and memory limits, and a hard timeout. The runner feeds audio over a pipe. Clean stems stay outside the container.
+
+### 10.2 Known exploits and tests
+
+Each needs a test containing a deliberately bad candidate:
+
+| Exploit | Defense |
+|---|---|
+| Mute | scores exactly 0 |
+| Extreme loudness | limiter, plus unnormalized scoring |
+| Long buffering | delay gate |
+| NaN or infinite output | runner rejects |
+| Endless loop or panic | timeout, abort |
+| Reading files at build time | macro allowlist |
+| Memorizing scenes | separate validation and holdout |
+
+### 10.3 Holdout isolation
+
+The LLM command-line tools may be able to read local files. OpenEvolve runs Codex in a read-only sandbox, which prevents writing but not reading. Claude Code is started as a normal CLI process.
+
+So keep validation and holdout data on a separate machine, or under a user account that the evolution process can't read. An ignored folder in the repository is not isolation.
+
+---
+
+## 11. Safety
+
+The listener may have only one working ear.
+
+- The output limiter lives in firmware, **outside** evolved code, and always runs last.
+- Set the maximum level with an audiologist. Verify it by measurement before anyone wears the device.
+- Add a physical off switch and a watchdog that mutes on a missed deadline.
+- First hardware tests go into measurement gear, not an ear.
+- This is a research project, not a medical device.
+
+---
+
+## 12. Milestones
+
+Each is sized to be one Claude Code prompt or a short sequence. Don't start one until the last one's checks pass.
+
+**M0: Workspace and contract**
+- Workspace, pinned versions, CI, `cros-abi`, and plain CROS building as a host library
+- *Done when:* the §6.1 example builds, and an `unsafe` block and an `include_str!` are both rejected
+
+**M1: Scenes and rendering**
+- `crosim gen`, `render.py`, cache
+- *Done when:* rendering twice gives identical files, the left/right test passes, and changing any input changes the hash
+
+**M2: Runner and open ear**
+- Streaming runner, mixer, delay, limiter, gates
+- *Done when:* mute output equals unaided sample for sample, a known 32-sample delay passes, and 33 fails
+
+**M3: Scoring and baselines**
+- STOI, seeded HASPI, fitness, B0 to B3, B5, O1, O2
+- *Done when:* repeated scores match exactly, `J(mute) = 0`, plain CROS helps in `deaf_quiet`, and the STOI check in §7.1 is reported
+
+**M4: Tuning and go/no-go**
+- `tune.py` with Optuna or CMA-ES to produce B4, then a headroom report
+- *Done when:* the §8 decision is written down with charts per stratum
+
+**M5: OpenEvolve pilot**
+- Adapter, sandbox, 20-iteration run, then 200
+- *Done when:* all exploit tests pass and cost per iteration is known
+
+**M6: Does evolution help?**
+- Compare the best evolved program with B4 on validation, giving tuning the same number of evaluations
+- *Done when:* the §1 criteria are answered yes or no, and either result is published
+
+**M7: Hardware check**
+- Teensy host, real cycle counts, measured delay, mic recordings replayed through the simulator
+- *Done when:* Teensy output matches the host within 1e-4, and the assumed values in this spec are replaced with measured ones
+
+**M8: Public leaderboard**
+- Submission format, holdout server, scoring rules, docs
+
+---
+
+## 13. Open questions
+
+1. What are the Halo's real delay, clock speed, and bone-conduction response? How will bone conduction be measured? An ear simulator for headphones won't capture it.
+2. Do HASPI gains match what one-ear listeners report?
+3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
+4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope.
+5. When should moving heads and talkers be added? Pyroomacoustics mainly handles static scenes.
+
+---
+
+## Appendix A: What was checked
+
+Tested 2026-12-22 on a two-core cloud machine with Python 3.13 and Rust 1.97.
+
+| Item | Result |
+|---|---|
+| Versions | `openevolve` 0.4.1 (Apache-2.0), `pyroomacoustics` 0.11.1 (MIT), `pyclarity` 0.9.0 (MIT) |
+| Rendering | two sources, 8th-order reflections, KEMAR: about 0.6 s per scene; repeat render identical |
+| HASPI | about 2.3 s per 3 s clip; identical when seeded, varies slightly when not |
+| STOI | about 0.012 s per 3 s clip |
+| Safe Rust and `include_str!` | compiles, so the macro check is required |
+| Mixed Claude, Codex and Gemini config | loads and selects the right backend for each; no model calls were made |
+
+**First look at the problem.** One room, one target, plain CROS with 5 ms delay, HASPI from 0 to 1:
+
+| Layout | SNR | Unaided | Plain CROS |
+|---|---|---|---|
+| Target good side, noise deaf side | 6 dB | 0.69 | 0.55 |
+| Target good side, noise deaf side | 0 dB | 0.25 | 0.35 |
+| Target deaf side, noise good side | 6 dB | 0.17 | 0.37 |
+| Target front, noise deaf side | 6 dB | 0.53 | 0.40 |
+
+At 6 dB the expected pattern appears: plain CROS hurts in two layouts and helps in one. The 0 dB row goes the other way, so single scenes are noisy. Draw conclusions only from many paired scenes.
+
+**Not checked:** Cortex-M builds, compute estimates, real model calls, the container sandbox, and anything on Teensy or Halo hardware.
+
+## Appendix B: References
+
+- OpenEvolve: https://github.com/algorithmicsuperintelligence/openevolve
+- Pyroomacoustics: https://github.com/LCAV/pyroomacoustics
+- Clarity tools, including HASPI: https://github.com/claritychallenge/clarity
+- SPEAR Challenge, glasses-mounted mics: https://imperialcollegelondon.github.io/spear-challenge/
+- Halo hardware: https://docs.brilliant.xyz/halo/hardware/
+- ShinkaEvolve, an alternative to OpenEvolve: https://github.com/SakanaAI/ShinkaEvolve
