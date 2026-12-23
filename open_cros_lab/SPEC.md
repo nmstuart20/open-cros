@@ -507,7 +507,9 @@ So keep validation and holdout data on a separate machine, or under a user accou
 The listener may have only one working ear.
 
 - The output limiter lives in firmware, **outside** evolved code, and always runs last.
-- Set the maximum level with an audiologist. Verify it by measurement before anyone wears the device.
+- Set fixed output ceilings and verify them on the bench fixture before anyone wears the device: passive cap at most 90 dB SPL peak, firmware limiter at most 85 dB SPL peak ([PLAN.md §3.1](../PLAN.md#31-output-ceilings)). Never raise them to get more loudness.
+- Then the listener sets the gain with the [self-fit procedure](../PLAN.md#self-fit-before-personal-listening), which starts with a baseline digits-in-noise test. Repeat both steps whenever the output hardware, codec gain or ceiling changes.
+- Those ceilings were written for the EarPod. The Halo's bone conduction needs its own measurement method and limits first (§13).
 - Add a physical off switch and a watchdog that mutes on a missed deadline.
 - First hardware tests go into measurement gear, not an ear.
 - This is a research project, not a medical device.

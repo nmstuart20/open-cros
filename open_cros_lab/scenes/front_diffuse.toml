@@ -1,0 +1,56 @@
+# Realistic restaurant (SPEC §4.2).
+schema = 1
+name = "front-diffuse"
+seed = 1005
+count = 32
+duration_s = 3.0
+sample_rate = 16000
+
+# The room and listener match in every template, so strata differ only in where
+# sound comes from. Every source fits in the smallest room at its largest distance.
+[listener]
+deaf_side = "left"
+position_m = [2.5, 2.5, 1.2]
+
+[room]
+size_m = { min = [5.0, 5.0, 2.5], max = [9.0, 7.0, 3.5] }
+rt60_s = [0.25, 0.8]
+
+[target]
+stratum = "front_diffuse"
+azimuth_deg = [-30.0, 30.0]
+distance_m = [0.8, 2.0]
+level_db_spl = [60.0, 68.0]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [-180.0, -120.0]
+distance_m = [1.0, 2.2]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [-120.0, -60.0]
+distance_m = [1.0, 2.2]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [-60.0, 0.0]
+distance_m = [1.0, 2.2]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [0.0, 60.0]
+distance_m = [1.0, 2.2]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [60.0, 120.0]
+distance_m = [1.0, 2.2]
+
+[[noise]]
+kind = "babble"
+azimuth_deg = [120.0, 180.0]
+distance_m = [1.0, 2.2]
+
+[mix]
+snr_db = [-6.0, 9.0]
