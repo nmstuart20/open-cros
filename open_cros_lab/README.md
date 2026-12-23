@@ -1,8 +1,8 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M4**: candidates can be checked, run
-through rendered scenes, scored and tuned by ordinary search.
+has the design and milestones. **Status: M5a**: candidates can be checked, run
+through rendered scenes, scored, tuned by ordinary search, and evolved by a language model.
 
 | Path | Contents |
 | --- | --- |
@@ -10,9 +10,11 @@ through rendered scenes, scored and tuned by ordinary search.
 | `crates/cros-dsp/` | `no_std` building blocks that candidates may use |
 | `crates/cros-candidate/` | Shim that compiles one candidate file, for this computer and for a Cortex-M |
 | `crates/crosim/` | The command-line tool: `gen`, `gate`, `run`, `unaided`, `oracle` and `report` |
+| `Containerfile` | The sandbox that candidates are compiled and run in |
+| `evolve/` | Settings and instructions for evolution |
 | `candidates/` | Baselines, later used as evolution seeds |
 | `scenes/` | Development scene templates, one per stratum |
-| `python/` | Renderer, scorer and recording importer |
+| `python/` | Renderer, scorer, tuner, evolution and recording importer |
 | `assets/` | Head-response file. Sources and licenses: [DATA_LICENSES.md](DATA_LICENSES.md) |
 | `data/`, `cache/` | Recordings and rendered scenes, not in git |
 
@@ -35,17 +37,39 @@ could not run. It stops at the first of these to fail:
 | `tables` | More than 128 KiB of constants in the Cortex-M7 image |
 | `run` | Panics, endless loops, stack overflow |
 | `output` | NaN, or anything outside ±1.0 |
-| `delay` | More than 32 samples of added delay, or output unrelated to either microphone |
+| `delay` | More than 32 samples of added delay, in steady noise or in noise that comes and goes like syllables, or output unrelated to either microphone |
+| `compute` | Anything too slow to count its instructions in 10 s (sandbox only) |
 
-It is not a sandbox, and it runs the candidate. Until the container from SPEC §10.1
-exists (M5), only use it on code you would be willing to run yourself.
+The gate runs the candidate. Without `--sandbox`, only use it on code you would be
+willing to run yourself.
+
+### The sandbox
+
+`gate --sandbox` and `run --sandbox` compile and run the candidate in a container with no
+network, a read-only file system, no privileges, and limits on memory, processes and time.
+Only the source and the two microphone signals go in, over a pipe. This needs
+[Podman](https://podman.io/), and the image, which takes about two minutes to build:
+
+```sh
+podman machine start # only on macOS
+podman build --network=host -t open-cros-lab-sandbox .
+cargo test --test sandbox -- --ignored # deliberately bad candidates
+```
+
+Rebuild the image after changing `cros-abi`, `cros-dsp` or how candidates are built;
+`crosim` refuses an image that doesn't match it. The sandbox also counts instructions, on
+this computer's processor and not the Teensy's.
+
+A candidate that broke out of safe Rust could still see the other scenes' microphone
+signals inside its container, but not clean stems, scores or files.
 
 Two gates are weaker than they look:
 
 - **Stack** is only checked roughly. The candidate gets 32 KiB on this computer, or
   more where memory pages are large, not 16 KiB on the target. M7 needs a real check.
-- **Delay** is measured with steady noise at three level combinations. A candidate that
-  only adds delay in some other situation, such as during speech, would pass.
+- **Delay** is measured with noise, steady and in bursts. A candidate that only adds delay
+  to something else, such as a musical pitch, would pass. So would one that is silent on
+  every probe but plays in scenes: its delay is never measured. The pilot made three.
 
 ## Scenes
 
@@ -195,3 +219,46 @@ little head shadow.
 
 With the talker on the deaf side, the benefit is steady for device delays from 1 to 10 ms
 and mostly gone at 0 ms (`--device-delay`), where the open ear and the copy partly cancel.
+
+## Evolution
+
+`evolve.py` runs [OpenEvolve](https://github.com/algorithmicsuperintelligence/openevolve):
+a language model rewrites candidates, and the score decides which ones it builds on. It
+needs the sandbox image, the `claude` command signed in, and the scenes of all three stages:
+
+```sh
+target/release/crosim gen scenes/*.toml --split select --count 49 \
+  --sources data/dev/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
+  --out cache/select.jsonl # and render it, as above
+cd python
+uv run evolve.py ../cache/evolve/pilot --iterations 20 --budget-usd 10
+uv run evolve.py ../cache/evolve/pilot --summary
+```
+
+The run folder keeps every prompt, response, program, score and call. `--budget-usd` counts
+list prices, which a Claude subscription is not billed by. The model can search and read the
+web, and on two of the four islands it must, but it can't read files or run code here. Its prompt holds `evolve/system_message.md`,
+the two crates it can use, earlier programs and their scores.
+
+`evaluator.py` scores a program in three stages of 63, 49 and 252 scenes (SPEC §7.3) and
+stops at the first one it fails. If the evaluator itself breaks, the run stops buying
+programs.
+
+### Pilot, 2026-12-23
+
+This was before the model had web tools. 20 iterations with Claude Sonnet 5.6 took 15 minutes and cost $1.47 at list prices, $0.07
+each. All 19 programs that could be read compiled and passed every gate. One answer was
+malformed. 3 reached stage 2 and 1 reached stage 3.
+
+**No program beat silence.** The best has `J` of -0.003, and is almost silent itself. The
+useful ones are filter banks that compare the two sides band by band:
+
+| | J | Mean | Harmed |
+| --- | --- | --- | --- |
+| B3, where island 0 started (63 scenes) | -0.125 | -0.007 | 24% |
+| Iteration 17 (63 scenes) | -0.013 | +0.008 | 3% |
+| Iteration 17 (252 scenes) | -0.041 | +0.001 | 8% |
+| Iteration 20 (63 scenes) | -0.037 | +0.014 | 11% |
+| Iteration 20 (252 scenes) | -0.062 | +0.004 | 13% |
+
+The larger set is harder on both, so stage 1 is not throwing away winners.

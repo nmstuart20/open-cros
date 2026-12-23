@@ -95,6 +95,15 @@ def test_scores_move_the_right_way(speech, noise):
     assert loss["haspi"] < of(quiet)["haspi"] - 0.1
 
 
+def test_louder_is_not_better(speech, noise):
+    # The loudest a cheating algorithm gets: noisy speech hard against the limiter.
+    ceiling = 0.355656  # CEILING_PA in crates/crosim/src/device.rs
+    open_ear = speech + 0.3 * noise
+    shout = np.clip(1000 * open_ear, -ceiling, ceiling)
+    honest = score.haspi(speech, open_ear, 0)
+    assert score.haspi(speech, open_ear + shout, 0) < honest - 0.1
+
+
 @pytest.mark.filterwarnings("ignore")
 def test_silence_is_an_error_not_a_score(speech):
     with pytest.raises(ValueError, match="no usable score"):

@@ -14,15 +14,17 @@ use crate::{
     Failure,
     catalog::sha256_hex,
     device::{Stems, aided},
-    host::{TIMEOUT, play},
+    gate::Candidate,
     scene::Manifest,
 };
+
+/// Lowest gain reported, so that silence is still a number.
+const SILENT_DB: f64 = -60.0;
 
 #[derive(Clone, Copy)]
 pub enum Device<'a> {
     None,
-    /// The program built from a candidate.
-    Candidate(&'a Path),
+    Candidate(&'a Candidate),
     /// O2, which uses the clean stems.
     IdealMask {
         gain_db: f64,
@@ -66,6 +68,14 @@ pub fn load_scenes(manifests: &Path, cache: &Path) -> Result<Vec<Scene>> {
         .collect()
 }
 
+/// One scene's result.
+struct Heard {
+    /// In pascals.
+    ear: Vec<f32>,
+    /// Of the candidate's output and of the deaf-side microphone.
+    energy: [f64; 2],
+}
+
 impl Scene {
     fn stems(&self) -> Result<Stems> {
         let read = |name: &str| -> Result<Vec<f32>> {
@@ -86,33 +96,45 @@ impl Scene {
         })
     }
 
-    /// The good ear in this scene, in pascals. `delay` is the device's own, in samples.
-    pub fn ear(&self, device: Device, delay: usize) -> Result<Vec<f32>, Failure> {
+    /// The good ear in this scene. `delay` is the device's own, in samples.
+    fn hear(&self, device: Device, delay: usize) -> Result<Heard, Failure> {
         let stems = self.stems()?;
         let snr_db = self.manifest.snr_db;
         let unaided = stems.unaided(snr_db);
+        let mut energy = [0.0; 2];
         let output = match device {
-            Device::None => return Ok(unaided),
-            Device::Candidate(host) => {
+            Device::None => {
+                return Ok(Heard {
+                    ear: unaided,
+                    energy,
+                });
+            }
+            Device::Candidate(candidate) => {
                 let (good, deaf) = stems.microphones(snr_db, self.manifest.seed);
-                play(host, &good, &deaf, TIMEOUT)?
+                let output = candidate.play(&good, &deaf)?;
+                energy = [&output, &deaf].map(|x| x.iter().map(|&x| f64::from(x).powi(2)).sum());
+                output
             }
             Device::IdealMask { gain_db } => stems.ideal_mask(snr_db, gain_db),
         };
-        Ok(aided(&unaided, &output, delay))
+        Ok(Heard {
+            ear: aided(&unaided, &output, delay),
+            energy,
+        })
     }
 }
 
 /// Runs every scene, several at once, and writes `<out>/<scene hash>.wav`.
 ///
-/// Writes nothing unless every scene succeeds.
-pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result<(), Failure> {
+/// Writes nothing unless every scene succeeds. Returns how loud a candidate was compared
+/// with the deaf-side microphone, in dB over all scenes, and `SILENT_DB` for silence.
+pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result<f64, Failure> {
     let next = AtomicUsize::new(0);
-    let worker = || -> Result<Vec<(&Scene, Vec<f32>)>, Failure> {
+    let worker = || -> Result<Vec<(&Scene, Heard)>, Failure> {
         let mut done = Vec::new();
         while let Some(scene) = scenes.get(next.fetch_add(1, Ordering::Relaxed)) {
-            match scene.ear(device, delay) {
-                Ok(ear) => done.push((scene, ear)),
+            match scene.hear(device, delay) {
+                Ok(heard) => done.push((scene, heard)),
                 Err(failure) => {
                     // Stops the other workers after their current scene.
                     next.store(scenes.len(), Ordering::Relaxed);
@@ -133,10 +155,13 @@ pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result
     })?;
 
     fs::create_dir_all(out)?;
-    for (scene, ear) in finished.into_iter().flatten() {
-        write_wav(&out.join(format!("{}.wav", scene.hash)), &ear)?;
+    let mut energy = [0.0; 2];
+    for (scene, heard) in finished.into_iter().flatten() {
+        write_wav(&out.join(format!("{}.wav", scene.hash)), &heard.ear)?;
+        energy = [energy[0] + heard.energy[0], energy[1] + heard.energy[1]];
     }
-    Ok(())
+    let gain_db = 10.0 * libm::log10(energy[0] / energy[1].max(f64::MIN_POSITIVE));
+    Ok(gain_db.max(SILENT_DB))
 }
 
 const FORMAT: hound::WavSpec = hound::WavSpec {

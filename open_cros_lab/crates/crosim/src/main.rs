@@ -9,11 +9,13 @@ use anyhow::{Context, Result, ensure};
 use clap::{Args, Parser, Subcommand};
 use crosim::{
     Failure,
+    build::Sizes,
     catalog::{self, Split, sha256_hex},
     device::FIXED_DELAY,
     fitness::{Scores, report, report_json},
-    gate,
+    gate::{self, Place},
     run::{Device, load_manifests, load_scenes, run},
+    sandbox,
     scene::{self, Inputs, Manifest},
     template::{Side, Template},
 };
@@ -36,12 +38,18 @@ enum Command {
     /// delay. Exits 0 on pass, 1 if the candidate is rejected and 2 if the check
     /// could not run.
     ///
-    /// Not a sandbox: this compiles the candidate and runs it.
-    Gate { candidate: PathBuf },
-    /// Gate a candidate, then write what the good ear hears with it in each scene.
-    /// Exits like `gate`.
+    /// This compiles the candidate and runs it. Use `--sandbox` for code from others.
+    Gate {
+        candidate: PathBuf,
+        #[command(flatten)]
+        place: PlaceArgs,
+    },
+    /// Gate a candidate, then write what the good ear hears with it in each scene, and
+    /// `run.json` with what the gate measured. Exits like `gate`.
     Run {
         candidate: PathBuf,
+        #[command(flatten)]
+        place: PlaceArgs,
         #[command(flatten)]
         scenes: SceneArgs,
     },
@@ -82,6 +90,17 @@ enum Command {
     /// Expand templates into scene manifests, one line of JSON each. The hash of
     /// a scene is the SHA-256 of its line.
     Gen(GenArgs),
+    /// The inside of the sandbox. Only its container runs this.
+    #[command(hide = true)]
+    Worker,
+}
+
+#[derive(Args)]
+struct PlaceArgs {
+    /// Compile and run the candidate in a container with no network and no access to
+    /// this computer's files. Needs Podman and the image from `Containerfile`.
+    #[arg(long)]
+    sandbox: bool,
 }
 
 #[derive(Args)]
@@ -128,11 +147,16 @@ struct SceneArgs {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Command::Gate { candidate } => check(&candidate).map(drop),
-        Command::Run { candidate, scenes } => check(&candidate)
-            .and_then(|passed| run_scenes(&scenes, Device::Candidate(&passed.built.host))),
-        Command::Unaided { scenes } => run_scenes(&scenes, Device::None),
-        Command::Oracle { scenes, gain_db } => run_scenes(&scenes, Device::IdealMask { gain_db }),
+        Command::Gate { candidate, place } => check(&candidate, &place).map(drop),
+        Command::Run {
+            candidate,
+            place,
+            scenes,
+        } => run_candidate(&candidate, &place, &scenes),
+        Command::Unaided { scenes } => run_scenes(&scenes, Device::None).map(drop),
+        Command::Oracle { scenes, gain_db } => {
+            run_scenes(&scenes, Device::IdealMask { gain_db }).map(drop)
+        }
         Command::Report {
             runs,
             scenes,
@@ -150,6 +174,7 @@ fn main() -> ExitCode {
             })
             .map_err(Failure::Tool),
         Command::Gen(args) => generate(&args).map_err(Failure::Tool),
+        Command::Worker => sandbox::worker().map_err(Failure::Tool),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -164,26 +189,43 @@ fn main() -> ExitCode {
     }
 }
 
-fn check(candidate: &Path) -> Result<gate::Passed, Failure> {
+fn check(candidate: &Path, place: &PlaceArgs) -> Result<gate::Passed, Failure> {
     let source = fs::read_to_string(candidate)
         .with_context(|| format!("candidate {}", candidate.display()))?;
-    let passed = gate::check(&source)?;
-    let delay = match passed.delay {
+    let place = match place.sandbox {
+        true => Place::Sandbox,
+        false => Place::Here,
+    };
+    let passed = gate::check(&source, place)?;
+    let facts = &passed.facts;
+    let delay = match facts.delay {
         Some(samples) => format!("{samples} samples of delay"),
         None => "silent on every probe".into(),
     };
-    println!(
-        "pass: {delay}, {} bytes of tables",
-        passed.built.table_bytes
-    );
+    let Sizes { tables, state } = facts.sizes;
+    println!("pass: {delay}, {tables} bytes of tables, {state} bytes of state");
+    if let Some(count) = facts.instructions_per_block {
+        println!("{count} instructions per block on this computer");
+    }
     Ok(passed)
 }
 
-fn run_scenes(args: &SceneArgs, device: Device) -> Result<(), Failure> {
+fn run_candidate(candidate: &Path, place: &PlaceArgs, args: &SceneArgs) -> Result<(), Failure> {
+    let passed = check(candidate, place)?;
+    let mean_gain_db = run_scenes(args, Device::Candidate(&passed.candidate))?;
+    let mut facts = serde_json::to_value(&passed.facts)?;
+    facts["mean_gain_db"] = mean_gain_db.into();
+    Ok(fs::write(
+        args.out.join("run.json"),
+        format!("{facts:#}\n"),
+    )?)
+}
+
+fn run_scenes(args: &SceneArgs, device: Device) -> Result<f64, Failure> {
     let scenes = load_scenes(&args.scenes, &args.cache)?;
-    run(&scenes, device, args.device_delay, &args.out)?;
+    let mean_gain_db = run(&scenes, device, args.device_delay, &args.out)?;
     println!("{} scenes written to {}", scenes.len(), args.out.display());
-    Ok(())
+    Ok(mean_gain_db)
 }
 
 fn generate(args: &GenArgs) -> Result<()> {

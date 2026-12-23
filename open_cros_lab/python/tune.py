@@ -12,16 +12,12 @@ import argparse
 import json
 import re
 import shutil
-import subprocess
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
 from pathlib import Path
 
 import optuna
 
-from score import METRICS, NORMAL_HEARING, score_runs
-
-LAB = Path(__file__).resolve().parent.parent
+from bench import LAB, Bench, first_of_each_template
 
 
 def suggest(trial):
@@ -64,55 +60,6 @@ def with_constants(source, values):
     return source
 
 
-def first_of_each_template(manifests, count):
-    lines = manifests.read_text().splitlines()
-    return [line for line in lines if json.loads(line)["index"] < count]
-
-
-@dataclass
-class Bench:
-    """Scores candidates on one set of scenes."""
-
-    scenes: Path
-    work: Path
-    cache: Path
-    pool: ProcessPoolExecutor
-    crosim: Path
-
-    def __post_init__(self):
-        self.unaided = self.work / "unaided"
-        self._crosim("unaided", *self._scene_args(self.unaided))
-        self._score(self.unaided)
-
-    def evaluate(self, name, source):
-        """Returns the metrics from `crosim report` for one candidate."""
-        candidate = self.work / f"{name}.rs"
-        candidate.write_text(source)
-        run = self.work / name
-        self._crosim("run", candidate, *self._scene_args(run))
-        self._score(run)
-        shared = ["--scenes", self.scenes, "--unaided", self.unaided]
-        report = self._crosim("report", run, *shared, "--json")
-        # The scores are kept. The audio would fill the disk.
-        for wav in run.glob("*.wav"):
-            wav.unlink()
-        return json.loads(report)[0]["metrics"]
-
-    def _scene_args(self, out):
-        return ["--scenes", self.scenes, "--cache", self.cache, "--out", out]
-
-    def _score(self, run):
-        score_runs([run], self.cache, METRICS, NORMAL_HEARING, self.pool)
-
-    def _crosim(self, *args):
-        done = subprocess.run(
-            [self.crosim, *args], capture_output=True, text=True, check=False
-        )
-        if done.returncode:
-            raise RuntimeError(f"crosim {args[0]} failed: {done.stderr}")
-        return done.stdout
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("candidate", type=Path)
@@ -142,15 +89,15 @@ def main():
 
     with ProcessPoolExecutor(args.jobs) as pool:
         bench = Bench(few, args.work / "trials", args.cache, pool, crosim)
+        bench.prepare()
         tried = {}
 
         def objective(trial):
             values = suggest(trial)
             key = json.dumps(values)
             if key not in tried:
-                tried[key] = bench.evaluate(
-                    f"{trial.number:03}", with_constants(source, values)
-                )
+                tuned = with_constants(source, values)
+                tried[key], _ = bench.evaluate(f"{trial.number:03}", tuned)
             metrics = tried[key]
             record = {"trial": trial.number, "values": values, "metrics": metrics}
             log.write(json.dumps(record) + "\n")
@@ -169,10 +116,11 @@ def main():
         finalists = sorted(tried, key=score_of, reverse=True)[: args.finalists]
         shutil.rmtree(args.work / "trials/unaided")
         bench = Bench(args.scenes, args.work / "finals", args.cache, pool, crosim)
+        bench.prepare()
         finals = []
         for i, key in enumerate(finalists):
             tuned = with_constants(source, json.loads(key))
-            metrics = bench.evaluate(f"final-{i}", tuned)
+            metrics, _ = bench.evaluate(f"final-{i}", tuned)
             finals.append((metrics["haspi"]["j"], score_of(key), tuned, key))
             record = {"final": i, "values": json.loads(key), "metrics": metrics}
             log.write(json.dumps(record) + "\n")

@@ -1,0 +1,54 @@
+# Settings for `python/evolve.py`, which also sets the number of iterations and the budget
+# and adds `system_message.md` and the source of cros-abi and cros-dsp to every prompt.
+checkpoint_interval: 5
+random_seed: 42
+language: "rust"
+file_suffix: ".rs"
+diff_based_evolution: true
+full_rewrite_probability: 0.15
+max_code_length: 20000 # MAX_SOURCE_CHARS in crates/crosim/src/lint.rs
+enforce_evolve_blocks: true
+
+llm:
+  # Each entry goes through python/claude_client.py. Codex is left out for now: its
+  # sandbox can't write files but can still read them (SPEC §10.3).
+  models:
+    - name: "claude-sonnet-5-6"
+      weight: 1.0
+      reasoning_effort: "medium"
+      timeout: 600
+      max_budget_usd: 1.00 # one call, web research included
+      retries: 1
+
+prompt:
+  include_artifacts: true
+  max_artifact_bytes: 8192
+  num_top_programs: 2
+  num_diverse_programs: 1
+  suggest_simplification_after_chars: null
+
+database:
+  num_islands: 4
+  population_size: 400
+  migration_interval: 25
+  # Island 0 starts from B3, which evolve.py passes as the main program.
+  island_initial_programs:
+    - null
+    - "../candidates/b2_plain_cros.rs"
+    - "../candidates/b4_tuned_gate.rs"
+    - "../candidates/b5_band_gate.rs"
+  feature_dimensions: ["log2_instructions", "mean_gain_db"]
+  feature_bins: 10
+
+evaluator:
+  timeout: 2400 # a last resort; every child process has its own limit
+  max_retries: 0
+  cascade_evaluation: false # evaluator.py has its own stages
+  parallel_evaluations: 1
+
+evolution_trace:
+  enabled: true
+  include_code: true
+  include_prompts: true
+  include_failures: true
+  buffer_size: 1

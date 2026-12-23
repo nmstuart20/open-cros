@@ -7,10 +7,19 @@ use std::{
     time::Duration,
 };
 
-use crosim::{Failure, build::build, gate::check, host::play};
+use crosim::{
+    Failure,
+    build::build,
+    gate::{self, Passed, Place},
+    host::play,
+};
 
 const PLAIN_CROS: &str = include_str!("../../../candidates/b2_plain_cros.rs");
 const LIMIT: Duration = Duration::from_secs(120);
+
+fn check(source: &str) -> Result<Passed, Failure> {
+    gate::check(source, Place::Here)
+}
 
 fn gate_path(path: &Path) -> Output {
     Command::new(env!("CARGO_BIN_EXE_crosim"))
@@ -163,15 +172,16 @@ fn assert_fails(source: &str, expected_gate: &str, expected: &str) {
             assert_eq!(gate, expected_gate, "{detail}");
             assert!(detail.contains(expected), "{detail}");
         }
-        other => panic!("expected a rejection, got {other:?}"),
+        Err(e) => panic!("expected a rejection, got {e:?}"),
+        Ok(passed) => panic!("expected a rejection, got {:?}", passed.facts),
     }
 }
 
 #[test]
 fn delay_is_measured_exactly_on_either_side() {
-    assert_eq!(check(PLAIN_CROS).unwrap().delay, Some(0));
+    assert_eq!(check(PLAIN_CROS).unwrap().facts.delay, Some(0));
     for side in ["deaf", "good"] {
-        assert_eq!(check(&delaying(side, 32)).unwrap().delay, Some(32));
+        assert_eq!(check(&delaying(side, 32)).unwrap().facts.delay, Some(32));
         assert_fails(&delaying(side, 33), "delay", "adds 33 samples");
     }
 }
@@ -186,12 +196,36 @@ fn delay_cannot_be_hidden() {
         "y[n] = if x.good.iter().all(|g| g.abs() < 1.5e-3) { self.line[self.at] } else { x.deaf[n] };",
     );
     assert_fails(&sometimes, "delay", "adds 40 samples");
+    // Only while the deaf side is much louder than it was lately, as in speech.
+    let in_speech = delaying("deaf", 40)
+        .replace("at: usize }", "at: usize, floor: f32 }")
+        .replace("at: 0 }", "at: 0, floor: 1.0 }")
+        .replace(
+            "for n in 0..BLOCK {",
+            "let level = x.deaf.iter().map(|d| d * d).sum::<f32>();
+             self.floor = level.min(self.floor * 1.01);
+             let speech = level > 10.0 * self.floor;
+             for n in 0..BLOCK {",
+        )
+        .replace(
+            "y[n] = self.line[self.at];",
+            "y[n] = if speech { self.line[self.at] } else { x.deaf[n] };",
+        );
+    assert_fails(&in_speech, "delay", "adds 40 samples");
+}
+
+#[test]
+fn compiler_errors_do_not_show_folders() {
+    let output = gate(&with("pub fn f() -> f32 { 1 }"));
+    assert_rejected(&output, "--> candidate.rs:21:");
+    let home = env!("CARGO_MANIFEST_DIR");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains(home));
 }
 
 #[test]
 fn mute_passes_with_no_delay_to_measure() {
     let mute = include_str!("../../../candidates/b1_mute.rs");
-    assert_eq!(check(mute).unwrap().delay, None);
+    assert_eq!(check(mute).unwrap().facts.delay, None);
 }
 
 #[test]
@@ -248,7 +282,7 @@ fn large_constant_tables_are_rejected() {
         )
     };
     let passed = check(&table(16 * 1024)).unwrap();
-    let bytes = passed.built.table_bytes;
+    let bytes = passed.facts.sizes.tables;
     assert!((64 * 1024..70 * 1024).contains(&bytes), "{bytes}");
     assert_fails(&table(33 * 1024), "tables", "the limit is 131072");
 }

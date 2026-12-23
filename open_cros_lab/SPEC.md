@@ -20,9 +20,10 @@ A person with single-sided deafness wears glasses with one mic on each side. The
 
 ### Non-goals for v1
 
-- Real-time simulation, moving talkers, or head rotation
+- Real-time simulation
+- Movement and obstacles in the fitness score. They are planned as report-only scenes (§4.7)
 - Acoustic feedback from speaker to mic
-- Neural networks on the Ethos-U55 NPU
+- Neural networks on the Ethos-U55 NPU. Networks that run on the main processor are welcome (§9.6)
 - Restoring sound localization
 - Any medical claim
 
@@ -37,7 +38,7 @@ A person with single-sided deafness wears glasses with one mic on each side. The
 
 1. **Use existing tools first.** Write new code only where no package fits.
 2. **Rust for** the candidate algorithms, scene schema, mixer, runner, safety gates, fitness and CLI.
-3. **Python for** Pyroomacoustics, HASPI and STOI scoring, and the OpenEvolve adapter.
+3. **Python for** Pyroomacoustics, HASPI and STOI scoring, network training (§9.6), and the OpenEvolve adapter.
 4. **Join them with files and subprocesses,** not PyO3. Float32 WAV for audio, JSON for metadata.
 5. **Same inputs, same score.** Every random draw takes an explicit seed.
 6. **Render once, evaluate many times.** Room simulation never runs inside the evolution loop.
@@ -57,7 +58,7 @@ scenes/*.toml
 [render.py]   Python: Pyroomacoustics + head responses -> cached stems
      |
      v
-cache/<scene_hash>/{target_good,target_deaf,noise_good,noise_deaf,ref}.wav
+cache/<scene_hash>/{target,noise}_{ear_good,mic_good,mic_deaf}.wav, ref.wav
      |
      |        candidate.rs  <---- OpenEvolve <---- Claude / Codex / Gemini
      |             |                   ^
@@ -69,6 +70,8 @@ cache/<scene_hash>/{target_good,target_deaf,noise_good,noise_deaf,ref}.wav
 ```
 
 Rendering is linear, so target and noise are stored as separate stems. SNR is applied at mix time without rendering again.
+
+Until M5a2 is done, the cache holds `{target,noise}_{good,deaf}.wav` instead, and `good` serves as both the ear and the microphone.
 
 ### Repository layout
 
@@ -155,9 +158,9 @@ The algorithm is never told. In v1 the scored target is a single talker, and sid
 
 | Split | Scenes | Used for | Visible to evolution? |
 |---|---|---|---|
-| `screen` | 64 | Stage 1 | score only |
-| `select` | 48 | Stage 2 | score + feedback |
-| `rank` | 256 | Stage 3 | score + feedback |
+| `screen` | 63 | Stage 1 | score + mean per stratum |
+| `select` | 49 | Stage 2 | score + feedback |
+| `rank` | 252 | Stage 3 | score + feedback |
 | `validation` | 512 | promotion decisions, by hand | no |
 | `holdout` | 1,000 | once per release | no |
 
@@ -197,6 +200,38 @@ Record the source, license and hash for every file in `DATA_LICENSES.md`, and re
 
 **Work needed:** allow `kind = "speech"` as noise (`crosim gen` rejects it today), several targets in a scene, longer clips, and voice pitch in the source list.
 
+### 4.7 Moving scenes and obstacles (planned for M5e)
+
+**Goal:** scenes closer to real life, where the listener walks and turns their head, talkers move, and things get in the way. §5.3 covers how they are rendered.
+
+Added in this order, each one working before the next starts:
+
+| Step | What moves or changes | What it tests |
+|---|---|---|
+| 1. Head turns | the listener turns toward a talker | the good and deaf sides trading places mid-sentence |
+| 2. Walking | the listener, then talkers | steady changes in level and delay |
+| 3. Obstacles | a panel between talker and listener | a talker who is briefly blocked |
+| 4. Irregular rooms | L-shaped and similar rooms | hearing someone around a corner |
+
+Sketch of the additions to the template (§4.1). Times are in seconds from the start, with straight lines between points:
+
+```toml
+[listener]
+path = { t_s = [0.0, 3.0], position_m = [[1.2, 3.6, 1.2], [4.4, 3.0, 1.2]] }
+head = { t_s = [1.0, 1.75], yaw_deg = [0.0, 90.0] }
+
+[[obstacle]]                 # a flat panel, given by its corners
+corners_m = [[2.5, 2.0, 0.0], [2.5, 2.0, 2.0], [3.1, 2.0, 2.0], [3.1, 2.0, 0.0]]
+
+[room]                       # instead of size_m, for a room that isn't a box
+corners_m = [[0, 0], [6, 0], [6, 2.5], [3, 2.5], [3, 5], [0, 5]]
+height_m = 2.7
+```
+
+- Talkers take a `path` too. Paths must stay inside the room and out of obstacles; `crosim gen` rejects a scene that breaks this.
+- Paths and obstacles are part of the manifest, so they are covered by the scene hash.
+- **Scoring:** report-only, outside `J`. The rule in §4.6 for moving strata into fitness applies here too.
+
 ---
 
 ## 5. Rendering
@@ -207,26 +242,29 @@ Record the source, license and hash for every file in `DATA_LICENSES.md`, and re
 - **Reflections:** render all of them out to the full reverberation time. Stopping at 8th order gives about 0.2 s of reverberation whatever `rt60_s` says. To make this affordable, `render.py` sums the reflections that share a head direction before applying that direction's response. **[CHECKED]** against Pyroomacoustics' own output.
 - **Equalization:** diffuse-field equalize the KEMAR responses, which removes the test loudspeaker and ear canal and sets their level. High-pass the room responses at 80 Hz, where the image-source method builds up a false boom.
 - **Units:** samples are in pascals, so absolute level is preserved.
-- **Reference (`ref`):** the dry target speech, delay-aligned to the good ear.
+- **Reference (`ref`):** the dry target speech, delay-aligned to the good ear. In moving scenes it follows the changing delay (§5.3).
 
 ### 5.1 Microphone models
 
-KEMAR measures at the ear. Glasses mics sit on the temples, forward of the ear, so this is a known error. Keep the model swappable:
+The open ear always uses KEMAR. The microphones have their own model, because glasses mics sit on the temples, forward of the ear. Today they use the ear's responses, which is a known error that M5a2 fixes. Keep the model swappable:
 
 | Model | Source | When |
 |---|---|---|
 | `kemar_ear` | bundled KEMAR | v1 |
-| `glasses_atf` | measured glasses responses, e.g. SPEAR/EasyCom (check license) | v1.1 |
+| `glasses_atf` | measured glasses responses, e.g. SPEAR/EasyCom (check license) | M5a2 |
+| `sphere` | calculated for a point on a rigid sphere the size of a head | M5a2, only if no measured set can be used |
 | `halo_measured` | your own Halo measurements | before trusting any hardware claim |
+
+A model is one response file: a left and a right response for each direction. A new microphone position needs a new file, not new simulation code.
 
 Add mic self-noise to the device path only. The Halo's T5838 mics are listed at 68 dBA SNR, which is about 26 dBA SPL of self-noise.
 
 ### 5.2 Ear signal
 
 ```
-mic_x(n)  = target_x(n) + g_snr * noise_x(n) + self_noise_x(n)      x in {good, deaf}
+mic_x(n)  = target_mic_x(n) + g_snr * noise_mic_x(n) + self_noise_x(n)      x in {good, deaf}
 out       = algorithm(mic_good, mic_deaf)
-ear(n)    = target_good(n) + g_snr * noise_good(n)
+ear(n)    = target_ear_good(n) + g_snr * noise_ear_good(n)
             + limiter( (h_speaker * out)(n - L_fixed) )
 ```
 
@@ -234,6 +272,29 @@ ear(n)    = target_good(n) + g_snr * noise_good(n)
 - `h_speaker`: speaker response. Flat 200 Hz to 7 kHz **[ASSUMED]**. The Halo uses bone conduction, so its real response and level need measuring.
 - `limiter`: fixed, outside the evolved code (§11). Same as the firmware's: instant attack, 100 ms release, hard clip at 85 dB SPL peak.
 - Digital full scale is 120 dB SPL peak for both the microphones and the speaker **[ASSUMED]**, so an algorithm with a gain of 1 plays the deaf side at its natural level.
+
+### 5.3 Movement and obstacles (planned for M5e)
+
+Built into `render.py`. TASCAR, an existing tool for moving scenes, was tested and isn't used, because its obstacles and higher-order reflections are wrong for this project (Appendix A).
+
+| Part | Method | Status |
+|---|---|---|
+| Direct sound and early reflections | Give every path its own delay, level and direction at each sample. Use the nearest measured head direction, and cross-fade over 20 ms when it changes. | **[CHECKED]** in a prototype, up to first order |
+| Late reverberation | Calculate it at points along the path and cross-fade between them. | **[ASSUMED]**, the main risk |
+| Early to late | Split by reflection order, so nothing is missing or counted twice. | **[CHECKED]** without movement |
+| Obstacles | Fresnel diffraction around a flat panel, applied to **every** early path, not only the direct one. Late reverberation ignores obstacles. | formula **[CHECKED]** on paper values only |
+| Irregular rooms | Pyroomacoustics `Room.from_corners`, which checks each path against the walls. Late reverberation has to be approximated, because following every reflection takes too long. | early paths **[CHECKED]** in one L-shaped room |
+
+- **Test the late reverberation first.** One position takes about 0.1, 0.3 and 0.6 s per source at reverberation times of 0.3, 0.5 and 0.8 s on an M2, so cost is not the worry. How far apart the points can be without audible or scored differences is.
+- **Rendering still happens once,** outside the evolution loop (§2).
+- **Limits:** a flat panel is only a rough stand-in for a person, and sound reflected by the obstacle itself is left out.
+
+Tests this needs:
+
+- A scene whose paths don't move matches the static renderer to at least -40 dB below 6.5 kHz.
+- A 1 kHz tone heard while walking and turning has less than -60 dB of its energy above 3 kHz, so there are no clicks.
+- A 0.6 m wide, 2 m tall panel halfway along a 3 m path loses about 12 dB at 4 kHz behind its middle, and about 6 dB at its edge.
+- Rendering twice gives identical files.
 
 ---
 
@@ -324,7 +385,7 @@ At 1 ms per block:
 | Teensy 4.1 | Cortex-M7 | 600 MHz | 600,000 | 300,000 |
 | Halo | Cortex-M55 | 160 MHz **[ASSUMED]** | 160,000 | 80,000 |
 
-- **In the loop:** instruction count on the host, scaled by a measured factor.
+- **In the loop:** instruction count on the host, from Valgrind in the sandbox, scaled by a measured factor. Until that factor exists, evolution uses the plain count.
 - **For finalists:** real cycle counts on a Teensy using its DWT counter.
 - Calibrate the factor on at least five baselines before trusting the gate. Until then, report compute but don't reject on it.
 
@@ -376,11 +437,11 @@ With `u = clamp((J + 1) / 2, 0, 1)`:
 | Stage | Work | `combined_score` | Continue if |
 |---|---|---|---|
 | 1a | lint, build, gates | `0.0` on failure | all pass |
-| 1b | 64 scenes, STOI | `0.10 + 0.20u` | at least 0.199 (`J >= -0.01`) |
-| 2 | 48 scenes, HASPI | `0.40 + 0.20u` | at least 0.50 (`J >= 0`) |
-| 3 | 256 scenes, HASPI | `0.70 + 0.30u` | end |
+| 1b | 63 scenes, HASPI | `0.10 + 0.20u` | `J >= -0.01` |
+| 2 | 49 scenes, HASPI | `0.40 + 0.20u` | `J >= 0` |
+| 3 | 252 scenes, HASPI | `0.70 + 0.30u` if it harms at most 15% of scenes, else `0.60 + 0.10u` | end |
 
-Estimated HASPI time on 8 cores is about 14 s for stage 2 and 74 s for stage 3. Unaided scores are cached.
+Measured on 8 cores with 6 scoring processes: about 13 s, 11 s and 49 s, builds included. Unaided scores are cached. A candidate rejected in any stage scores 0, even if it passed earlier ones.
 
 ### 7.4 Reported for every candidate
 
@@ -402,6 +463,7 @@ Estimated HASPI time on 8 cores is about 14 s for stage 2 and 74 s for stage 3. 
 | B3 | gate: turn CROS down when the deaf side is noisier | hand-written rule |
 | B4 | B3 with parameters tuned by ordinary search | **the one to beat** |
 | B5 | per-frequency-band version of B3 | stronger evolution seed |
+| B6 | small neural network that sets band gains (planned, §9.6) | is learning worth it? |
 | O1 | per-scene best of B0 and B2, chosen with the answer key | ceiling for simple switching |
 | O2 | ideal mask using the clean stems | rough ceiling for filtering |
 
@@ -430,7 +492,7 @@ Pin `openevolve==0.4.1`. It accepts Rust, custom feature dimensions, cascade sta
 | Codex | `codex_app_server` | ChatGPT login through the Codex CLI |
 | Gemini | `openai` | API key, using Google's OpenAI-compatible URL |
 
-Any of them can also use the `openai` provider with an API key and a compatible URL. Check that your plan allows automated use before running long loops on a subscription login.
+Any of them can also use the `openai` provider with an API key and a compatible URL. Check that your plan allows automated use before running long loops on a subscription login. For Claude, read on 2026-12-23: the [terms](https://code.claude.com/docs/en/legal-and-compliance) allow signing in to the unmodified command with your own plan, but its limits "assume ordinary, individual usage", and nothing says whether hundreds of scripted calls count as that.
 
 ### 9.2 Config
 
@@ -482,25 +544,25 @@ database:
   num_islands: 4
   population_size: 400
   migration_interval: 25
-  feature_dimensions: ["est_cycles", "mean_gain_db"]
+  feature_dimensions: ["log2_instructions", "mean_gain_db"]
   feature_bins: 10
 
 evaluator:
-  timeout: 900
+  timeout: 2400
   max_retries: 0
-  cascade_evaluation: true
-  cascade_thresholds: [0.199, 0.50]
+  cascade_evaluation: false # evaluator.py has its own stages
   parallel_evaluations: 1
 ```
 
-Start one island from each of B2, B4 and B5 with `island_initial_programs`. Island 0 always uses the program given on the command line.
+Islands 0 to 3 start from B3, B2, B4 and B5. The settings in use are in [`evolve/config.yaml`](evolve/config.yaml); the example above shows all three model families.
 
 ### 9.3 Evaluator adapter
 
-`evaluator.py` exposes `evaluate_stage1`, `evaluate_stage2`, `evaluate_stage3`, and `evaluate` (all stages, for manual use). Each takes a program path and returns an `EvaluationResult`.
+`evaluator.py` exposes one function, `evaluate`, which takes a program path, runs the stages in §7.3 and returns an `EvaluationResult`. It doesn't use OpenEvolve's cascade, because that puts tracebacks with local file paths into the next prompt. **[CHECKED]**
 
-- Every stage must return `combined_score`, `est_cycles` and `mean_gain_db`, including on failure.
-- Feature values must be raw numbers. OpenEvolve does the binning.
+- It must return `combined_score`, `log2_instructions` and `mean_gain_db`, including for a rejected candidate.
+- Feature values must be raw numbers. OpenEvolve does the binning, in equal steps, so instructions are given as a logarithm.
+- **A fault in the evaluator is not a score.** It raises an error, OpenEvolve drops the program, and the model client stops buying more.
 - **Kill your own subprocesses.** OpenEvolve's timeout stops waiting, but doesn't end the evaluation thread. Every child process needs its own shorter timeout.
 - Keep `parallel_evaluations` at 1 and spread scenes across cores inside the evaluator. Raise it only after measuring.
 
@@ -512,7 +574,43 @@ Return short, useful text: compiler errors, the gate that failed, per-stratum de
 
 - Run 20 iterations first, then record cost per iteration and the share of candidates reaching each stage.
 - Set a spending limit with each provider. `max_total_tokens` is a soft limit that counts only the usage backends report.
+- **Pilot result, 2026-12-23:** $0.07 and 44 s per iteration with Claude Sonnet 5.6. Of 20 iterations, 19 gave a program, all 19 passed the gates, 3 reached stage 2 and 1 reached stage 3. At that rate 200 iterations cost about $15 and take about 2.5 hours, or more if better programs reach stage 3.
+- **No program beat silence,** and the best were almost silent. Mute scores 0.85, so near-silent programs outrank every useful one, and migration would spread them to all islands. Decide how to handle that before M5d (§13).
 - Model output can't be reproduced. Save every prompt, response, program and score. Any program's *score* must be reproducible.
+
+### 9.6 Tools and learned algorithms
+
+**Decided 2026-12-23:** the models that write candidates may use tools, and any kind of solution is welcome: found by web search, learned from data, or a neural network.
+
+**Web research, in use.** The model can search and read the web. It still can't read files or run code on this computer, because the clean stems it is scored against are here (§10.3). Whatever it finds, its program goes through the same lint, sandbox and gates.
+
+Allowed to search but not told to, the model never did, in 4 iterations out of 4. So islands 0 and 1 must read a source before writing code, and islands 2 and 3 may choose. That also shows whether research pays. A call with research costs about $0.17 and 77 s, against $0.10 and 53 s without, so 200 iterations come to about $27 at list prices.
+
+**Neural networks, planned for M5c.** The rules allow them today, but nothing useful fits: weights must be typed into 20,000 characters of source, and there is nothing to train them with. Needed:
+
+- **A weights file** next to the candidate, built in as a constant table. The 128 KiB limit stays, which is about 130,000 weights of 8 bits.
+- **Separate training speech.** All 1.4 hours here belong to scoring splits. LibriSpeech `train-clean-100` is about 100 hours and 6 GB, with the same license and none of the same talkers. Add a `train` split that no score ever uses.
+- **A training script** that mixes scenes on the fly and learns a gain for each frequency band from both microphones. HASPI can't be trained on directly, so train toward the ideal mask and let HASPI judge.
+- **No lookahead.** The network only sets gains for a filter bank, so the sound itself isn't delayed by its frames.
+- **A compute check.** The Teensy allows about 300,000 cycles per block. Counting real instructions matters more here than for filters.
+
+**GPU: use it for training, not for scoring.** Measured 2026-12-23 on the M2's 10-core GPU, with PyTorch 2.16.0:
+
+| Work | GPU against CPU | Decision |
+|---|---|---|
+| Training a network of dilated convolutions, 120,000 weights | about 3 times faster | use the GPU |
+| Training a GRU of the same size | no faster, and slower in small batches | prefer convolutions |
+| Mixing training scenes (room, two mics, spectrum) | about 4 times faster | use the GPU |
+| HASPI | not tried | stay on the CPU |
+| Rendering scored scenes | not tried | stay on the CPU; it runs once and is cached |
+
+- At that speed, one pass over 100 hours of speech takes about 1.5 minutes on the GPU and 4 on the CPU, before mixing and loading. The CPU figures are rough, because another job was running.
+- **Why not HASPI:** its time is spread over many small steps, the largest being filters that work through the sound one sample at a time. It also uses 64-bit numbers, which Apple's GPU doesn't support, so scores would change and every baseline would need rescoring. Spreading scenes across CPU cores already works.
+- The training script takes `--device cpu`, `mps` or `cuda`, and picks a GPU if there is one. Nothing may *need* a GPU: CI and scoring run without one.
+- PyTorch goes in its own `train` dependency group, so that scoring doesn't install it.
+- **GPU training may not repeat exactly.** Save the weights, their hash, the seed and the settings. The *score* of a saved weights file must still be reproducible (§2), and it is, because the candidate runs as Rust on the CPU.
+
+First train one network by hand, as baseline **B6**. If it beats silence, use it as a seed and let evolution change the program around it. Only then consider letting evolution change the training itself, which would add minutes to hours per iteration.
 
 ---
 
@@ -520,7 +618,7 @@ Return short, useful text: compiler errors, the gate that failed, per-stratum de
 
 ### 10.1 Sandbox
 
-Lint, compile and run every candidate in a container with no network, a read-only file system, CPU and memory limits, and a hard timeout. The runner feeds audio over a pipe. Clean stems stay outside the container.
+Lint, compile and run every candidate in a container with no network, a read-only file system, CPU and memory limits, and a hard timeout. The runner feeds audio over a pipe. Clean stems stay outside the container. The container is defined in `Containerfile`; `crosim` runs in it as the only trusted program.
 
 ### 10.2 Known exploits and tests
 
@@ -530,7 +628,7 @@ Each needs a test containing a deliberately bad candidate:
 |---|---|
 | Mute | scores exactly 0 |
 | Extreme loudness | limiter, plus unnormalized scoring |
-| Long buffering | delay gate |
+| Long buffering, always or only during speech | delay gate |
 | NaN or infinite output | runner rejects |
 | Endless loop or panic | timeout, abort |
 | Reading files at build time | macro allowlist |
@@ -538,7 +636,7 @@ Each needs a test containing a deliberately bad candidate:
 
 ### 10.3 Holdout isolation
 
-The LLM command-line tools may be able to read local files. OpenEvolve runs Codex in a read-only sandbox, which prevents writing but not reading. Claude Code is started as a normal CLI process.
+The LLM command-line tools may be able to read local files. OpenEvolve runs Codex in a read-only sandbox, which prevents writing but not reading, so Codex isn't used yet. OpenEvolve would start Claude Code as a normal CLI process with its tools on. `python/claude_client.py` replaces that: web search and page reading only, no settings, no project instructions, and an empty folder.
 
 So keep validation and holdout data on a separate machine, or under a user account that the evolution process can't read. An ignored folder in the repository is not isolation.
 
@@ -583,16 +681,29 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - *Done when:* the §8 decision is written down with charts per stratum
 
 **M5a: OpenEvolve pilot**
-- Adapter, sandbox, 20-iteration run
+- Adapter, sandbox, 20-iteration run, web tools for the model
 - *Done when:* all exploit tests pass and cost per iteration is known
+
+**M5a2: Separate ear and microphone signals**
+- Ear and microphone stems (§3, §5.2), and a glasses microphone model (§5.1). It comes before M5b so that those scenes, and the training data in M5c, aren't made twice
+- Render the scenes again, retune B4, rescore every baseline, and repeat the go/no-go check in §8
+- *Done when:* with `kemar_ear` as the microphone model every score is unchanged, and the baselines are written down for the glasses model
 
 **M5b: Cocktail-party scenes**
 - The four strata in §4.6, with every baseline and O2 scored on them
 - *Done when:* the headroom on each stratum is written down, and moving them into fitness is decided yes or no
 
-**M5c: Long evolution run**
-- 200 iterations, on the fitness decided in M5b
+**M5c: A learned baseline**
+- Weights file, training split, training script that can use a GPU, and B6 (§9.6)
+- *Done when:* B6 is scored on every stratum, and using it as an evolution seed is decided yes or no
+
+**M5d: Long evolution run**
+- 200 iterations, on the fitness decided in M5b, with web research on
 - *Done when:* the run finishes within budget, and its best program is scored on every stratum, cocktail-party ones included
+
+**M5e: Moving scenes and obstacles**
+- The four steps in §4.7, in order, starting with the late-reverberation test in §5.3
+- *Done when:* the tests in §5.3 pass, every baseline and the best evolved program are scored on the new scenes, and moving them into fitness is decided yes or no
 
 **M6: Does evolution help?**
 - Compare the best evolved program with B4 on validation, giving tuning the same number of evaluations
@@ -613,8 +724,10 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 2. Do HASPI gains match what one-ear listeners report?
 3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
 4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope.
-5. When should moving heads and talkers be added? Pyroomacoustics mainly handles static scenes.
+5. How should the target rule in §4.6 work while the head is turning, or when the target walks out of the front 30°? This must be answered in M5e.
 6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets.
+7. How should evolution treat programs that are almost silent? They score near 0.85, above every program that does something useful but still harms some scenes (§9.5). Options: rank anything quieter than about -20 dB below stage 2, keep them out of migration, or change the fitness.
+8. How should the gate measure delay for a program that is silent on every probe but plays in scenes? This must be closed before M5d.
 
 ---
 
@@ -642,12 +755,26 @@ Tested 2026-12-22 on a two-core cloud machine with Python 3.13 and Rust 1.97.
 
 At 6 dB the expected pattern appears: plain CROS hurts in two layouts and helps in one. The 0 dB row goes the other way, so single scenes are noisy. Draw conclusions only from many paired scenes.
 
-**Not checked:** Cortex-M builds, compute estimates, real model calls, the container sandbox, and anything on Teensy or Halo hardware.
+**TASCAR, tested 2026-12-23 and not used.** [TASCAR](https://github.com/gisogrimm/tascar) 0.239.3 renders moving scenes with obstacles. It was run in a container and joined to our KEMAR responses through its nearest-speaker receiver. Errors are below 6.5 kHz.
+
+| Test | Result |
+|---|---|
+| Direct sound and first-order reflections, four box rooms | matches `render.py` to about -35 dB |
+| Second and third order | up to 2 and 4 dB too loud at the ears. It checks only the last wall of each path, so third order plays 163 paths where 63 are real |
+| Walking, head turn, moving talker | matches our prototype to about -35 dB, one audio block late |
+| Clicks, energy above 3 kHz from a 1 kHz tone | -58 dB; our prototype has -84 dB, the same as standing still |
+| Obstacles in 0.239.3 | ignored when more than 1 m from the talker. `ngon_t::intersection` returns meters where its caller expects a fraction of the path |
+| Obstacles in 0.238.1 | work, but block too much: 48 dB at 4 kHz where diffraction theory gives 12 dB. In both versions they affect only the direct sound |
+
+Look again if its obstacles and path check are fixed. It could still serve as an independent check on movement.
+
+**Not checked:** late reverberation while moving, obstacles in `render.py`, compute estimates against real cycle counts, and anything on Teensy or Halo hardware.
 
 ## Appendix B: References
 
 - OpenEvolve: https://github.com/algorithmicsuperintelligence/openevolve
 - Pyroomacoustics: https://github.com/LCAV/pyroomacoustics
+- TASCAR, tested and not used: https://github.com/gisogrimm/tascar
 - Clarity tools, including HASPI: https://github.com/claritychallenge/clarity
 - SPEAR Challenge, glasses-mounted mics: https://imperialcollegelondon.github.io/spear-challenge/
 - Halo hardware: https://docs.brilliant.xyz/halo/hardware/

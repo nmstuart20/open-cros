@@ -11,6 +11,7 @@ use std::{
 
 use anyhow::Context;
 use object::{Object, ObjectSection, SectionFlags, elf};
+use serde::{Deserialize, Serialize};
 use tempfile::{NamedTempFile, TempPath};
 
 use crate::{Failure, process};
@@ -19,13 +20,24 @@ const TARGET: &str = "thumbv7em-none-eabihf";
 /// Builds that can run at once, each in its own folder.
 const SLOTS: usize = 4;
 const MAX_LOG_BYTES: u64 = 64 * 1024;
+/// Overrides where builds go. The sandbox needs this because its copy of the
+/// workspace is read-only.
+const BUILD_DIR_VARIABLE: &str = "CROSIM_BUILD_DIR";
 
 #[derive(Debug)]
 pub struct Built {
     /// Runs the candidate on this computer. Deleted on drop.
     pub host: TempPath,
-    /// Constant data in the target image.
-    pub table_bytes: u64,
+    pub sizes: Sizes,
+}
+
+/// Bytes in the target image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sizes {
+    /// Constant data.
+    pub tables: u64,
+    /// `Algo`, which is the only writable data.
+    pub state: u64,
 }
 
 /// Compiles `source` for this computer and for the target, without linting it.
@@ -37,7 +49,9 @@ pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
     let workspace = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).canonicalize()?;
     // Every candidate in a folder builds to the same path, so the lock is held until
     // ours has been copied out.
-    let (target_dir, _lock) = lock_slot(&workspace.join("target/gate"))?;
+    let root = env::var_os(BUILD_DIR_VARIABLE)
+        .map_or_else(|| workspace.join("target/gate"), PathBuf::from);
+    let (target_dir, _lock) = lock_slot(&root)?;
 
     let staged = tempfile::Builder::new()
         .suffix(".rs")
@@ -72,7 +86,8 @@ pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
         if status.success() {
             Ok(())
         } else {
-            Err(Failure::rejected("build", String::from_utf8_lossy(&log)))
+            let log = without_folders(&String::from_utf8_lossy(&log));
+            Err(Failure::rejected("build", log))
         }
     };
 
@@ -92,7 +107,7 @@ pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
 
     Ok(Built {
         host,
-        table_bytes: constant_bytes(&image)?,
+        sizes: sizes(&image)?,
     })
 }
 
@@ -115,17 +130,51 @@ fn lock_slot(root: &Path) -> io::Result<(PathBuf, File)> {
     Ok((folder, lock))
 }
 
-/// Loaded data that is neither code nor writable.
-fn constant_bytes(image: &[u8]) -> object::Result<u64> {
-    let kind = elf::SHF_ALLOC | elf::SHF_WRITE | elf::SHF_EXECINSTR;
-    Ok(object::File::parse(image)?
-        .sections()
-        // Tables for unwinding, which firmware never does.
-        .filter(|s| !s.name().is_ok_and(|name| name.starts_with(".ARM")))
-        .filter(|s| {
-            matches!(s.flags(), SectionFlags::Elf { sh_flags, .. }
-                if sh_flags & kind == elf::SHF_ALLOC)
+/// Shortens the path of the candidate in compiler messages to its file name. Whoever
+/// wrote the candidate has no use for this computer's folders.
+pub fn without_folders(log: &str) -> String {
+    log.split_inclusive(char::is_whitespace)
+        .map(|word| match word.find("/candidate.rs") {
+            Some(end) => &word[end + 1..],
+            None => word,
         })
-        .map(|s| s.size())
-        .sum())
+        .collect()
+}
+
+fn sizes(image: &[u8]) -> object::Result<Sizes> {
+    let kind = elf::SHF_ALLOC | elf::SHF_WRITE | elf::SHF_EXECINSTR;
+    let image = object::File::parse(image)?;
+    let total = |wanted: elf::SectionFlags| -> u64 {
+        image
+            .sections()
+            // Tables for unwinding, which firmware never does.
+            .filter(|s| !s.name().is_ok_and(|name| name.starts_with(".ARM")))
+            .filter(|s| {
+                matches!(s.flags(), SectionFlags::Elf { sh_flags, .. }
+                    if sh_flags & kind == wanted)
+            })
+            .map(|s| s.size())
+            .sum()
+    };
+    Ok(Sizes {
+        tables: total(elf::SHF_ALLOC),
+        state: total(elf::SHF_ALLOC | elf::SHF_WRITE),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compiler_messages_lose_their_folders() {
+        assert_eq!(
+            without_folders("error: x\n  --> /a/b c/out/candidate.rs:3:5\n  |"),
+            "error: x\n  --> /a/b candidate.rs:3:5\n  |"
+        );
+        assert_eq!(
+            without_folders(" --> /a/candidate.rs:3:5\n"),
+            " --> candidate.rs:3:5\n"
+        );
+    }
 }

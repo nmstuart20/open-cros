@@ -7,6 +7,7 @@ pub mod host;
 pub mod lint;
 pub mod oracle;
 pub mod run;
+pub mod sandbox;
 pub mod scene;
 pub mod template;
 
@@ -17,15 +18,15 @@ mod process;
 pub enum Failure {
     /// The candidate broke a rule. `gate` names the rule; `detail` is safe to show
     /// to whoever wrote the candidate.
-    Rejected { gate: &'static str, detail: String },
+    Rejected { gate: String, detail: String },
     /// The check itself could not run, so nothing is known about the candidate.
     Tool(anyhow::Error),
 }
 
 impl Failure {
-    pub fn rejected(gate: &'static str, detail: impl Into<String>) -> Self {
+    pub fn rejected(gate: impl Into<String>, detail: impl Into<String>) -> Self {
         Self::Rejected {
-            gate,
+            gate: gate.into(),
             detail: detail.into(),
         }
     }

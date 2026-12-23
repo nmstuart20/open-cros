@@ -26,6 +26,19 @@ jobs:
       - run: cargo clippy --locked -p cros-candidate --features image --bin candidate-image --target thumbv7em-none-eabihf -- -D warnings
       - run: cargo test --locked
 
+  # Deliberately bad candidates in the real container (SPEC §10.2).
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: open_cros_lab
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      - run: podman build --network=host -t open-cros-lab-sandbox .
+      - run: cargo test --locked --test sandbox -- --ignored
+
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 15
