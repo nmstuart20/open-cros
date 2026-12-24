@@ -113,7 +113,8 @@ def diffuse_field_eq(irs, n_fft=4096, taps=256):
 
 
 def room_responses(head, room_m, absorption, max_order, listener, source, longest_s):
-    """Impulse responses from one source to `[left, right, head center]`.
+    """Impulse responses from one source to `[left, right, head center]`, or to however
+    many points `head` has and then the center.
 
     Also returns the arrival time of the direct sound on each side, in samples.
 
@@ -142,7 +143,8 @@ def room_responses(head, room_m, absorption, max_order, listener, source, longes
     n_train = int(delay_s.max() * FS) + FRAC_DELAY
     n_ir = head.irs.shape[-1]
     n_fft = 2 ** int(np.ceil(np.log2(n_train + n_ir)))
-    spectrum = np.zeros((3, n_fft // 2 + 1), dtype=np.complex128)
+    sides = head.irs.shape[1]
+    spectrum = np.zeros((sides + 1, n_fft // 2 + 1), dtype=np.complex128)
 
     by_direction = np.argsort(direction, kind="stable")
     used, starts = np.unique(direction[by_direction], return_index=True)
@@ -158,8 +160,8 @@ def room_responses(head, room_m, absorption, max_order, listener, source, longes
             1,  # one thread, so the sum always runs in the same order
         )
         train = np.fft.rfft(train, n_fft)
-        spectrum[:2] += train * np.fft.rfft(head.irs[d], n_fft, axis=-1)
-        spectrum[2] += train
+        spectrum[:sides] += train * np.fft.rfft(head.irs[d], n_fft, axis=-1)
+        spectrum[sides] += train
 
     responses = np.fft.irfft(spectrum, n_fft)[:, lead : n_train + n_ir]
     responses = sosfilt(HIGH_PASS, responses)
@@ -192,9 +194,10 @@ def read_source(root, placed):
     return audio.astype(np.float64)
 
 
-def render(scene, root, head, mics):
+def render(scene, root, head, mics, every_mic=False):
     """Returns the stems of one scene as a dict of arrays. `head` is what the ears
-    hear and `mics` what the microphones do."""
+    hear and `mics` what the microphones do. With `every_mic`, `target_mics` and
+    `noise_mics` hold all points of `mics`, in its order."""
     samples = scene["samples"]
     absorption, max_order = pra.inverse_sabine(scene["rt60_s"], scene["room_m"])
 
@@ -232,7 +235,8 @@ def render(scene, root, head, mics):
 
     # Levels are set at the center of the head, so they don't depend on `mics`. Each
     # talker has the target level during their own turns.
-    target, target_at_mics = np.zeros((3, samples)), np.zeros((3, samples))
+    points = mics.irs.shape[1] + 1
+    target, target_at_mics = np.zeros((3, samples)), np.zeros((points, samples))
     ref = np.zeros(samples)
     for placed in [scene["target"], *scene.get("more_targets", [])]:
         at_ears, at_mics, dry = play(placed)
@@ -242,7 +246,7 @@ def render(scene, root, head, mics):
         target_at_mics += at_mics * gain
         ref += dry * (pressure / rms(dry[talking]))
 
-    noise, noise_at_mics = np.zeros((3, samples)), np.zeros((3, samples))
+    noise, noise_at_mics = np.zeros((3, samples)), np.zeros((points, samples))
     for placed in scene["noise"]:
         at_ears, at_mics, _ = play(placed)
         level = rms(at_ears[center]) / 10 ** (placed.get("level_db", 0.0) / 20)
@@ -260,6 +264,8 @@ def render(scene, root, head, mics):
         "noise_mic_deaf": noise_at_mics[deaf],
         "ref": ref,
     }
+    if every_mic:
+        stems |= {"target_mics": target_at_mics[:-1], "noise_mics": noise_at_mics[:-1]}
     if not all(np.isfinite(stem).all() for stem in stems.values()):
         raise ValueError("a recording is silent where the scene uses it")
     return stems
