@@ -897,7 +897,7 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 **M5g: Five microphones and feedback** (not started)
 
 Today every program gets one left and one right signal, B6 and B7 included. To do, for the five microphones in [GLASSES.md](../GLASSES.md):
-- [ ] **Renderer:** bring in the five-microphone version. It works in the separate copy `open_cros-mics` (local branch `mic-comparison`, not committed), where it was used only to [compare ideal filters](../PROGRESS.md#results-worth-knowing)
+- [ ] **Renderer:** bring in the five-microphone version. It works on the branch `mic-comparison`, where it was used only to [compare ideal filters](../PROGRESS.md#results-worth-knowing)
 - [ ] **Program interface:** pass five signals, and keep two-microphone programs working
 - [ ] **Runner and gates:** feed and test programs with five signals
 - [ ] **Feedback:** a path from the speaker back to each microphone, with placeholder values until the glasses are measured

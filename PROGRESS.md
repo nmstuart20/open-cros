@@ -69,8 +69,8 @@ these are ceilings. Improvement over no device; `W` is the word measure and `J` 
 | Ideal fixed filter, 2 / 3 / 4 / 5 microphones | +0.059 / +0.105 / +0.131 / +0.151 | -0.078 / +0.024 / +0.076 / +0.114 |
 | The same plus an ideal mask, 2 / 3 / 4 / 5 | +0.202 / +0.220 / +0.225 / +0.230 | +0.178 / +0.208 / +0.215 / +0.224 |
 
-The third microphone here is the one above the nose. The code is on the local branch
-`mic-comparison` and isn't committed.
+The third microphone here is the one above the nose. The code is on the branch
+`mic-comparison`, which isn't merged.
 
 **First long evolution run, December 23:** 140 iterations, $54, nothing better than B6. Details:
 [SPEC §9.5](open_cros_lab/SPEC.md#95-budget-and-repeatability).

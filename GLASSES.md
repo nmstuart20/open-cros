@@ -191,5 +191,5 @@ A second wearer, a release or a sale each needs more than this plan: see phases 
 - [Infineon microphone kit](https://www.infineon.com/cms/en/product/evaluation-boards/kit_im72d128v01_flex/), [its description](https://www.farnell.com/datasheets/3812093.pdf) and [the microphone's datasheet](https://www.infineon.com/assets/row/public/documents/24/49/infineon-im72d128-datasheet-en.pdf)
 - [FCC filing for the glasses](https://fccid.io/2A5HP-M04)
 - [Adafruit PDM microphone](https://www.adafruit.com/products/3492)
-- Microphone comparison: `python/mic_layouts.py` on the local branch `mic-comparison`
+- Microphone comparison: `python/mic_layouts.py` on the branch `mic-comparison`
 - Limits, scoring and B6: [open_cros_lab/SPEC.md](open_cros_lab/SPEC.md)
