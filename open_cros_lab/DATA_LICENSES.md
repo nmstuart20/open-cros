@@ -8,7 +8,7 @@
 | EasyCom `Device_ATFs_v2.h5` | Microphone responses on glasses | **CC BY-NC 4.0, non-commercial only** | No, download it (see the README) |
 
 KEMAR and LibriSpeech allow commercial use with credit. **EasyCom doesn't.** Before anything
-commercial, replace it with measurements of your own glasses (SPEC §5.1, `halo_measured`) and
+commercial, replace it with measurements of your own glasses (SPEC §5.1, `glasses_measured`) and
 get advice on whether programs tuned with it are affected. The clearest case is a network
 trained with it: `candidates/b6_network.weights` stays out of git, and has to be trained
 again on your own measurements.

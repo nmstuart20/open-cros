@@ -1,5 +1,7 @@
 # Open CROS on existing smart glasses
 
+> **Archived December 24, 2026.** No work is planned on stock smart glasses. The current plan is [GLASSES.md](../../../GLASSES.md).
+
 **Start with Brilliant Labs Halo for the firmware prototype. If the prototype must use air-conduction speakers and the existing miniDSP EARS fixture, try to borrow a Rokid Glasses RV101 first. Defer a Raven Prism purchase.** Research reviewed December 8, 2026. **A Halo was ordered at $399 in December 2026.** Buyers on Brilliant Labs' Discord report waiting months for delivery, so plan Halo work around an uncertain arrival date. Device performance below comes from cited sources. This project has yet to run the route on a pair of glasses.
 
 The first build has one job. Pick up a talker at the **left** temple, apply bounded gain, and drive only the **right** transducer while the hearing ear stays open to the room. The glasses must keep routing with the phone disconnected. A second microphone is useful for diagnosing the route. The baseline needs only one independently addressable left microphone.

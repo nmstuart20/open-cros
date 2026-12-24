@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the wiring diagrams linked from PLAN.md and smart-glasses-cros/prototype-plan.md.
+"""Generate the wiring diagrams linked from the archived plans in docs/archive.
 
 Stdlib only. Run from anywhere:
     python3 docs/wiring/make_diagrams.py

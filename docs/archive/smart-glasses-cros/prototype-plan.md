@@ -1,5 +1,7 @@
 # From stock glasses to a measured CROS prototype
 
+> **Archived December 24, 2026.** No work is planned on stock smart glasses. The current plan is [GLASSES.md](../../../GLASSES.md).
+
 The baseline is a continuous local route from a physical left microphone to a right transducer, with bounded gain, a final limiter and a reachable mute. Start with one frame. The independent Teensy bench build remains the reference for the stimuli, timing target, fault tests and eventual speech comparison. Its current state is in the parent [PROGRESS.md](../PROGRESS.md).
 
 Stock frames are not rewired, so the diagrams in sections 2 and 4 are test setups. They follow the parent [wiring conventions](../PLAN.md#wiring-conventions). The Halo recovery path in section 1 follows the vendor's FLASHING.md and has no diagram.
@@ -16,7 +18,7 @@ Stock frames are not rewired, so the diagrams in sections 2 and 4 are test setup
 
 ## 2. Prove channel identity before closing the loop
 
-Test setups: [sg-01-capture](../docs/wiring/sg-01-capture.svg) for step 1 (find the left mic) and [sg-02-output](../docs/wiring/sg-02-output.svg) for step 2 (output identity).
+Test setups: [sg-01-capture](../../wiring/sg-01-capture.svg) for step 1 (find the left mic) and [sg-02-output](../../wiring/sg-02-output.svg) for step 2 (output identity).
 
 1. **Capture only.** Keep outputs muted. On Halo request 16 kHz, 16-bit, two-channel PCM with echo cancellation and voice filtering disabled. On RV101 begin with `AudioRecord`, `MIC` and a four-channel index mask (`0xF`). Channel 0 under `MIC` is a voice-processed stream, so search channels 1–3 for the left port. Repeat with `UNPROCESSED`, where channels 0 and 1 were reported identical. Keep one `AudioRecord` open per app, because opening a second stops the first. If no app-visible stream tracks the left temple, rule the frame out. Save an interleaved recording from each. Excite one port at a time with the same small external speaker, at the same distance and level. Repeat in reverse order and after a restart. Save per-channel levels, waveforms and a labelled photo. Check for duplicate streams, automatic gain changes, zero-filled slots and channel swaps. [Halo PCM interface](https://raw.githubusercontent.com/brilliantlabsAR/halo-firmware/0.8.33/applications/halo/PROTOCOL.md) · [RV101 capture observations](https://dev.to/maruhana/rokid-glasses-can-record-4-microphone-channels-but-only-if-you-ask-for-exactly-4-3106)
 2. **Output only, off-head.** Use brief, low-level left-only and right-only indicators under a conservative output setting. For air conduction, record both fixture ears. For Halo, compare contact vibration at both temples with repeatable mounting and keep an airborne leakage trace. Document cross-coupling and which actuator is energized. On Halo, deliberately send interleaved stereo with a zero left slot. A mono write can energize both amplifiers. [Halo playback tests](https://github.com/brilliantlabsAR/halo-firmware/pull/100)
@@ -40,7 +42,7 @@ Budget the whole path from the left mic to the right transducer. For example, 16
 
 ## 4. Measure the assembled frame off-head
 
-Test setups: [sg-03-latency](../docs/wiring/sg-03-latency.svg) for end-to-end latency and [sg-04-halo-bound](../docs/wiring/sg-04-halo-bound.svg) for the Halo bone-conduction bound below.
+Test setups: [sg-03-latency](../../wiring/sg-03-latency.svg) for end-to-end latency and [sg-04-halo-bound](../../wiring/sg-04-halo-bound.svg) for the Halo bone-conduction bound below.
 
 | Check | Method and decision |
 | --- | --- |

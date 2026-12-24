@@ -1,5 +1,7 @@
 # Which glasses expose the CROS audio path?
 
+> **Archived December 24, 2026.** No work is planned on stock smart glasses. The current plan is [GLASSES.md](../../../GLASSES.md).
+
 Research reviewed December 8, 2026. Prices are advertised US dollars for the base glasses. Additional lens options, shipping, taxes and measurement equipment can change the total. The ranking prioritizes control of the left-input, right-output route, access to hardware for testing, and the ability to share a reproducible build.
 
 ## Halo and Prism

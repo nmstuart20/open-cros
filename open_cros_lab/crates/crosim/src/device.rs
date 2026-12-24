@@ -20,7 +20,7 @@ pub const FULL_SCALE_PA: f32 = 20.0;
 /// Delay outside the algorithm: 3 ms (SPEC §6.3).
 pub const FIXED_DELAY: usize = 48;
 
-/// 85 dB SPL peak, the firmware ceiling in PLAN.md §3.1.
+/// 85 dB SPL peak, the limit in docs/safety.md.
 pub const CEILING_PA: f32 = 0.355_656;
 
 /// Same as `kLimiterReleaseMs` in lib/cros_core.

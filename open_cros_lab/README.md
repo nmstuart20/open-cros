@@ -1,9 +1,10 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M5c**: candidates can be checked, run
-through rendered scenes, scored, tuned by ordinary search, trained, and evolved by a
-language model.
+has the design and milestones, and [GLASSES.md](../GLASSES.md) the device it is for.
+**Status: M5d**, 2026-12-24: candidates can be checked, run through rendered scenes, scored,
+tuned by ordinary search, trained, and evolved by a language model. The best so far is B6, a
+small trained network. A better one, B7, is being trained.
 
 | Path | Contents |
 | --- | --- |
@@ -116,7 +117,7 @@ another file.
 
 | Model | `--mics` | Where the microphones are |
 | --- | --- | --- |
-| Glasses | `data/glasses.sofa` | Outside of each temple, just behind the hinge, as on the Halo |
+| Glasses | `data/glasses.sofa` | Outside of each temple, just behind the hinge, where the front microphones of our glasses are planned |
 | At the ears | `assets/mit_kemar_normal_pinna.sofa` | In the ears. Needs no download, but isn't realistic |
 
 The glasses responses were measured on a dummy head wearing a different frame (EasyCom). Its
@@ -170,7 +171,7 @@ process, which receives only the two microphone signals.
 
 `crates/crosim/src/device.rs` models the rest of the device: microphone noise, speaker,
 limiter and the fixed 3 ms delay. The limiter copies the one in `lib/cros_core`, with
-the 85 dB SPL peak ceiling from PLAN.md.
+the 85 dB SPL peak ceiling from [docs/safety.md](../docs/safety.md).
 
 ## Scoring
 
@@ -352,6 +353,13 @@ checkpoint, at most a few iterations.
 748 scenes of `screen` and `rank`, and none counts as better than B6 unless the second
 recognizer, Parakeet, gets at least as many words right with it. The run's `verdict.json` has the result, and
 `best/` in the same folder goes by score alone (SPEC §7.5).
+
+### First long run, 2026-12-23
+
+140 of 200 iterations, half with Claude Opus 5.6 and half with Sonnet 5.6, for $54 at list
+prices. The calls then failed, most likely at a usage limit. **Nothing counts as better than B6:**
+the best programs had a slightly higher `J` and fewer words right. Since then the last stage
+counts words too, and runs from before that can't be resumed (SPEC §7.5, §9.5).
 
 ### Pilot, 2026-12-23
 

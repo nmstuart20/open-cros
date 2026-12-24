@@ -1,6 +1,8 @@
 # open-cros-sim: specification
 
-Status: draft v0.1 (2026-12-22)
+Status: 2026-12-24. M0 to M5d are built, and B6 is the best algorithm so far. B7 is being trained (§12, M5f).
+
+**Target device since 2026-12-24:** the glasses in [GLASSES.md](../GLASSES.md), with five microphones, an open-ear speaker and an Alif E8 kit, later an E4. Earlier parts of this project aimed at the Brilliant Labs Halo and a Teensy 4.1. Dated results below are left as they were.
 
 An offline acoustic simulator and scoring harness for one-ear hearing. It scores small Rust audio algorithms, and OpenEvolve uses that score to search for better ones.
 
@@ -10,7 +12,7 @@ Items marked **[CHECKED]** were tested against the real packages while writing t
 
 ## 1. Goal
 
-A person with single-sided deafness wears glasses with one mic on each side. The device plays sound to the hearing ear. Find an algorithm that decides, moment to moment, what to add to that ear.
+A person with single-sided deafness wears glasses with microphones on both sides. Everything here uses one per side so far; five are planned (§12, M5g). The device plays sound to the hearing ear. Find an algorithm that decides, moment to moment, what to add to that ear.
 
 **Success:** on held-out scenes, an evolved algorithm
 
@@ -18,12 +20,14 @@ A person with single-sided deafness wears glasses with one mic on each side. The
 2. harms at most 15% of scenes (§7.4), and
 3. fits the target chip and latency budget.
 
+**Since B6:** it already beats B4 on `screen` and `rank` (§8). A new algorithm now has to beat B6, by words too (§7.5). `validation` hasn't been used yet.
+
 ### Non-goals for v1
 
 - Real-time simulation
 - Movement and obstacles in the fitness score. They are planned as report-only scenes (§4.7)
-- Acoustic feedback from speaker to mic
-- Neural networks on the Ethos-U55 NPU. Networks that run on the main processor are welcome (§9.6)
+- Acoustic feedback from speaker to mic. The glasses need it, so it is planned for M5g
+- Neural networks on the chip's neural units. Networks that run on the main processor are welcome (§9.6)
 - Restoring sound localization
 - Any medical claim
 
@@ -90,7 +94,7 @@ open-cros-sim/
   candidates/                # baselines, also used as evolution seeds
   scenes/                    # dev templates only
   evolve/config.yaml
-  firmware/                  # later: Teensy C++ host, Halo port
+  firmware/                  # later: the program for the glasses
   DATA_LICENSES.md
 ```
 
@@ -188,7 +192,7 @@ Record the source, license and hash for every file in `DATA_LICENSES.md`, and re
 **Who is the target?** Whoever is talking to the listener. Each scene knows that, and it is what gets scored. An algorithm has to work it out, and may use any clue it can get:
 
 - **Direction, available now.** In these scenes the listener faces the conversation: people talking to them are within 30° of the front, and rivals are at least 60° from it. This rule is public. `crosim gen` refuses a template that breaks it.
-- **Sensors, from M5e.** A compass and accelerometer say how the head turns, which only helps once scenes move. If the Halo lacks them, the plan is to build glasses that have them (§13 question 4).
+- **Sensors, from M5e.** A compass and accelerometer say how the head turns, which only helps once scenes move. The glasses in GLASSES.md have neither yet (§13 question 4).
 - **Context, later.** A model could judge from what is said, and from who answers whom, whether somebody is talking to the listener (§13 question 6). These scenes can't test that: LibriSpeech is people reading books aloud. It needs recordings of real conversations, and scenes where the person in front is not the one who matters.
 
 **Scene details**
@@ -272,18 +276,18 @@ The open ear always uses KEMAR. The microphones have their own model, because gl
 | `kemar_ear` | bundled KEMAR | v1, and tests |
 | `glasses_atf` | EasyCom: 1,020 directions, anechoic, dummy head. **[CHECKED]** License is CC BY-NC 4.0, so non-commercial only and not in git | the default since M5a2 |
 | `sphere` | calculated for a point on a rigid sphere the size of a head | not built; the fallback if the EasyCom license gets in the way |
-| `halo_measured` | your own Halo measurements | before trusting any hardware claim |
+| `glasses_measured` | measurements of our own glasses | before trusting any hardware claim |
 
 A model is one response file: a left and a right response for each direction. A new microphone position needs a new file, not new simulation code.
 
 How `glasses_atf` is made, by `import_easycom.py`:
 
-- **Position:** the Halo's manual shows a mic on the outside of each temple, just behind the hinge. EasyCom's left temple mic is 29 mm behind the front of the frame, which matches. Its right one is 60 mm back, so the right side here is a mirror image of the left.
+- **Position:** the Halo's manual shows a mic on the outside of each temple, just behind the hinge. EasyCom's left temple mic is 29 mm behind the front of the frame, which matches. Its right one is 60 mm back, so the right side here is a mirror image of the left. The front microphones of our own glasses are planned at the same 29 mm, and the rear ones at 60 mm.
 - **Time:** the two sets of measurements start their clocks at different moments. EasyCom also measured the dummy head's ears, so its left ear is lined up with KEMAR's. They agree to within 47 µs, less than one sample.
 - **Level and tone:** equalized like KEMAR, so that the average over all directions is flat at 0 dB. This assumes that the real device corrects its microphones' average response. **[ASSUMED]**
 - **Checked:** sound from the front reaches the mics 0.17 ms before the ear. The shadow for a source at 90° is within about 2 dB of KEMAR's in every band, but for sources 30° to the far side it is much weaker at 2 to 4 kHz.
 
-Add mic self-noise to the device path only. The Halo's T5838 mics are listed at 68 dBA SNR, which is about 26 dBA SPL of self-noise.
+Add mic self-noise to the device path only. The Halo's T5838 mics are listed at 68 dBA SNR, which is about 26 dBA SPL of self-noise. The IM72D128 chosen for our glasses is listed at up to 72 dBA, so this is on the safe side.
 
 ### 5.2 Ear signal
 
@@ -295,7 +299,7 @@ ear(n)    = target_ear_good(n) + g_snr * noise_ear_good(n)
 ```
 
 - `L_fixed`: device delay outside the algorithm (§6.3)
-- `h_speaker`: speaker response. Flat 200 Hz to 7 kHz **[ASSUMED]**. The Halo uses bone conduction, so its real response and level need measuring.
+- `h_speaker`: speaker response. Flat 200 Hz to 7 kHz **[ASSUMED]**. The small open-ear speaker in our glasses needs measuring, and probably plays less bass.
 - `limiter`: fixed, outside the evolved code (§11). Same as the firmware's: instant attack, 100 ms release, hard clip at 85 dB SPL peak.
 - Digital full scale is 120 dB SPL peak for both the microphones and the speaker **[ASSUMED]**, so an algorithm with a gain of 1 plays the deaf side at its natural level.
 
@@ -328,7 +332,7 @@ Tests this needs:
 
 ### 6.1 Interface
 
-Candidates are `no_std` Rust. The same source compiles for the simulator and, through a C ABI, for the Teensy's C++ audio code. That keeps Teensy's existing audio libraries while evolved code stays in safe Rust.
+Candidates are `no_std` Rust. The same source compiles for the simulator and for the device, through a C ABI if the firmware around it is C or C++. Evolved code stays in safe Rust.
 
 `cros-abi`:
 
@@ -386,6 +390,8 @@ A new `Algo` is created for every scene. It never receives scene IDs, labels, se
 | Source length | 30,000 characters | OpenEvolve config, then `lint.rs` |
 | Output | finite, within ±1.0 full scale | runner |
 
+**The limit on tables is under review.** It was chosen before the chip changed. The E4 has 5.5 MB of permanent memory, and the plan for B7 asks for 1,088 KiB. The gate still enforces 128 KiB.
+
 **Weights.** A candidate `name.rs` may come with `name.weights`, which it reads as `crate::WEIGHTS`, a constant `&[u8]`. The layout is its own business.
 
 **Forbidding unsafe code is not enough.** `include_str!` still compiled under that rule and can read files at build time **[CHECKED]**. Reject `include*!`, `env!`, `option_env!`, `asm!`, `#[path]`, `extern crate` and unknown macros *before* compiling.
@@ -410,7 +416,7 @@ End-to-end budget, mic to speaker: **5 ms**.
 | B2 to B6 and 10 evolved programs that do play on the probes | 0 to 4 samples, and no false alarm in over 40,000 moments |
 | One of the silent ones with a delay of 32, 33, 40, 200, 1,590 or 4,000 samples added, or 60 only while the deaf side is loud | all rejected. Its own filters take it over the limit at 32 |
 
-The stock Teensy Audio Library uses 128-sample blocks at 44.1 kHz, about 2.9 ms each. It will need a smaller block to meet this budget.
+The delay of the kit's converters and drivers hasn't been measured (M7).
 
 ### 6.4 Compute
 
@@ -419,10 +425,13 @@ At 1 ms per block:
 | Target | Core | Clock | Cycles per block | Candidate limit (50%) |
 |---|---|---|---|---|
 | Teensy 4.1 | Cortex-M7 | 600 MHz | 600,000 | 300,000 |
-| Halo | Cortex-M55 | 160 MHz **[ASSUMED]** | 160,000 | 80,000 |
+| **Alif E8 kit, later E4** | Cortex-M55 | 400 MHz, by datasheet | 400,000 | 200,000 |
+
+- **The target changed, the checks haven't.** The gate still builds for the Teensy's Cortex-M7, and `evolve/system_message.md` still allows 300,000 cycles. Change both before the next evolution run.
+- **B6 may not fit.** It takes about 185,000 instructions per block on the development computer, close to the new limit, and cycles on the chip can be more or fewer. If it doesn't fit, its network has to move to a neural unit.
 
 - **In the loop:** instruction count on the host, from Valgrind in the sandbox, scaled by a measured factor. Until that factor exists, evolution uses the plain count.
-- **For finalists:** real cycle counts on a Teensy using its DWT counter.
+- **For finalists:** real cycle counts on the kit, using its DWT counter.
 - Calibrate the factor on at least five baselines before trusting the gate. Until then, report compute but don't reject on it.
 - **The count is an average, but the deadline is per block.** A program that does all its work in one block out of four can pass here and miss deadlines on the device. B6 spreads its work on purpose. Measure the worst block in M7.
 
@@ -776,7 +785,7 @@ Allowed to search but not told to, the model never did, in 4 iterations out of 4
 
 **Decided 2026-12-23: B6 will be an evolution seed** (results in §8). Its weights stay fixed during a run, and evolution changes the program around them. Every program in a run can read them. Letting evolution change the training itself would add hours per iteration, so not yet.
 
-B6's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the Halo's microphones are measured.
+B6's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the microphones of our own glasses are measured.
 
 ---
 
@@ -814,9 +823,9 @@ So keep validation and holdout data on a separate machine, or under a user accou
 The listener may have only one working ear.
 
 - The output limiter lives in firmware, **outside** evolved code, and always runs last.
-- Set fixed output ceilings and verify them on the bench fixture before anyone wears the device: passive cap at most 90 dB SPL peak, firmware limiter at most 85 dB SPL peak ([PLAN.md §3.1](../PLAN.md#31-output-ceilings)). Never raise them to get more loudness.
-- Then the listener sets the gain with the [self-fit procedure](../PLAN.md#self-fit-before-personal-listening), which starts with a baseline digits-in-noise test. Repeat both steps whenever the output hardware, codec gain or ceiling changes.
-- Those ceilings were written for the EarPod. The Halo's bone conduction needs its own measurement method and limits first (§13).
+- Set fixed output ceilings and verify them on the bench fixture before anyone wears the device: passive cap at most 90 dB SPL peak, firmware limiter at most 85 dB SPL peak ([docs/safety.md](../docs/safety.md#limits)). Never raise them to get more loudness.
+- Then the listener sets the gain with the [self-fit procedure](../docs/safety.md#self-fit), which starts with a baseline digits-in-noise test. Repeat both steps whenever the output hardware, codec gain or ceiling changes.
+- The speaker in our glasses is new, so all of this has to be measured for it. Nothing has been yet.
 - Add a physical off switch and a watchdog that mutes on a missed deadline.
 - First hardware tests go into measurement gear, not an ear.
 - This is a research project, not a medical device.
@@ -826,6 +835,8 @@ The listener may have only one working ear.
 ## 12. Milestones
 
 Each is sized to be one Claude Code prompt or a short sequence. Don't start one until the last one's checks pass.
+
+**Order since 2026-12-24,** when the glasses became the goal: M5f, M5g, M7, M6. M5e and M8 come later.
 
 **M0: Workspace and contract**
 - Workspace, pinned versions, CI, `cros-abi`, and plain CROS building as a host library
@@ -873,18 +884,28 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - **Prepared 2026-12-23:** the starting programs (§9.2), the rule about words (§7.5) and the delay of silent programs (§6.3)
 - **First run, 2026-12-23:** stopped after 140 iterations, and nothing beat B6 by words (§9.5)
 
-**M5e: Moving scenes and obstacles**
+**M5e: Moving scenes and obstacles** (later)
 - A head-direction input for algorithms, from a simulated compass and accelerometer (§13 question 4)
 - The four steps in §4.7, in order, starting with the late-reverberation test in §5.3
 - *Done when:* the tests in §5.3 pass, every baseline and the best evolved program are scored on the new scenes, and moving them into fitness is decided yes or no
+
+**M5f: B7, a better trained network** (running)
+- B6's design trained toward the features of a speech model instead of STOI, then a larger network
+- *Done when:* it has a higher `F` than B6 on `rank`, and Parakeet gets more words right with it on `screen` and `rank`, with a 95% interval above zero. Or when the plan's stopping rules say no
+- **Planned 2026-12-24** from short trials. Training started the same day on a separate Linux computer
+
+**M5g: Five microphones and feedback**
+- Interface, runner, gates and renderer for the five microphones in [GLASSES.md](../GLASSES.md), and a path from the speaker back to each of them
+- The renderer can already make all five on the local branch `mic-comparison`. A first comparison with ideal filters is in [PROGRESS.md](../PROGRESS.md)
+- *Done when:* every two-microphone program keeps its score, a five-microphone network is trained and scored on every stratum, and a program that whistles on the measured feedback path is rejected
 
 **M6: Does evolution help?**
 - Compare the best evolved program with B4 on validation, giving tuning the same number of evaluations
 - *Done when:* the §1 criteria are answered yes or no, and either result is published
 
 **M7: Hardware check**
-- Teensy host, real cycle counts, measured delay, mic recordings replayed through the simulator
-- *Done when:* Teensy output matches the host within 1e-4, and the assumed values in this spec are replaced with measured ones
+- B6 on the Alif kit, real cycle counts, measured delay and power, mic recordings replayed through the simulator (GLASSES.md, step 2)
+- *Done when:* the kit's output matches the host within 1e-4, and the assumed values in this spec are replaced with measured ones
 
 **M8: Public leaderboard**
 - Submission format, holdout server, scoring rules, docs
@@ -893,10 +914,10 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 
 ## 13. Open questions
 
-1. What are the Halo's real delay, clock speed, and bone-conduction response? How will bone conduction be measured? An ear simulator for headphones won't capture it.
+1. What are the real delay, speaker response and speaker-to-microphone path of our glasses? (M5g, M7)
 2. Do HASPI gains match what one-ear listeners report?
 3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
-4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope. Nick's Answer: Yes a compass and accelerometer can help choose the target. If the Halo does not have one, I will build the smart glasses solution that does have it. **Next:** M5e gives algorithms the head's direction as an input, since it only matters once heads turn.
+4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope. Nick's Answer: Yes a compass and accelerometer can help choose the target. If the Halo does not have one, I will build the smart glasses solution that does have it. **Since then:** our own glasses replaced the Halo, and no such sensor is in their plan yet. **Next:** M5e gives algorithms the head's direction as an input, since it only matters once heads turn.
 5. How should the target rule in §4.6 work while the head is turning, or when the target walks out of the front 30°? This must be answered in M5e.
 6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets. Nick's Answer: I think we should allow a participant to use models or hardware to determine wo the right target is. For example if it can parse out the context of the sound to figure out if that person is talking to the listener. **Next:** §4.6 now scores whoever is talking to the listener, and facing them is only one clue. Testing context needs recordings of real conversations, and scenes where the person in front is not the target. No milestone has these yet.
 7. How should evolution treat programs that are almost silent? **Answered in M5b:** they rank below every program that plays, unless they gain something (§7.3).
@@ -941,7 +962,7 @@ At 6 dB the expected pattern appears: plain CROS hurts in two layouts and helps 
 
 Look again if its obstacles and path check are fixed. It could still serve as an independent check on movement.
 
-**Not checked:** late reverberation while moving, obstacles in `render.py`, compute estimates against real cycle counts, and anything on Teensy or Halo hardware.
+**Not checked:** late reverberation while moving, obstacles in `render.py`, compute estimates against real cycle counts, and anything on real hardware.
 
 ## Appendix B: References
 
@@ -950,5 +971,6 @@ Look again if its obstacles and path check are fixed. It could still serve as an
 - TASCAR, tested and not used: https://github.com/gisogrimm/tascar
 - Clarity tools, including HASPI: https://github.com/claritychallenge/clarity
 - SPEAR Challenge, glasses-mounted mics: https://imperialcollegelondon.github.io/spear-challenge/
-- Halo hardware: https://docs.brilliant.xyz/halo/hardware/
+- Alif E4 datasheet: https://alifsemi.com/download/ADTS0015
+- Halo hardware, the source of the microphone position: https://docs.brilliant.xyz/halo/hardware/
 - ShinkaEvolve, an alternative to OpenEvolve: https://github.com/SakanaAI/ShinkaEvolve
