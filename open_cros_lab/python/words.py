@@ -2,9 +2,9 @@
 
     uv run words.py ../cache/evolve/long --finalists 5
 
-HASPI chose these programs, and a program can learn to please it without being clearer. So
-one counts as better than B6 only if it has a higher score and a speech recognizer gets at
-least as many words right with it. This changes no score during the run. `evolve.py` counts
+HASPI and Whisper chose these programs, and a program can learn to please both without
+being clearer. So one counts as better than B6 only if it has a higher score and Parakeet, a
+recognizer that no score uses, gets at least as many words right with it. `evolve.py` counts
 B6's words before it buys anything, and ends with this comparison.
 """
 
@@ -22,6 +22,7 @@ BASELINE = "b6"
 # All 748 scenes of both, as in SPEC §7.5: words differ far more by chance than HASPI does.
 SPLITS = ["screen", "rank"]
 FINALISTS = 5
+RECOGNIZER = "parakeet"
 
 
 def folder(run):
@@ -55,7 +56,8 @@ def recognize(run, programs):
     script = LAB / "python/recognize.py"
     command = ["uv", "run", "--script", script, bench.scenes, words, *programs]
     subprocess.run(
-        [*command, "--cache", bench.cache, "--json", counts],
+        [*command, "--cache", bench.cache, "--json", counts]
+        + ["--recognizer", RECOGNIZER],
         check=True,
     )
     for run_folder in played:
@@ -86,6 +88,7 @@ def verdicts(best, counts):
         {
             "sha256": record["sha256"],
             "j": record["metrics"]["j"],
+            "words_score": record["metrics"].get("words"),
             "harm_rate": record["metrics"]["harm_rate"],
             **counts[name(record)],
             "better_than_b6": counts[name(record)]["right"] >= needed,

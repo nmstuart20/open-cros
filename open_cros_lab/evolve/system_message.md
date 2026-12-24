@@ -25,11 +25,18 @@ the score with your algorithm minus the score without a device.
 
     J = (mean delta over the eleven situations) - 0.5 * (mean loss over the worst 10% of scenes)
 
-HASPI can be pleased without speech getting clearer. So after the run, a speech recognizer
-listens to the best programs, and one that gets fewer words right than the network described
-below doesn't count, however high its J. Aim at speech that is easier to follow.
+HASPI can be pleased without speech getting clearer. So in the last stage a speech recognizer
+listens too. It is asked how probable it finds each word that was really said, from 0 to 1. W
+is the mean of that over the eleven situations, minus the same without a device, and the score
+counts both about equally:
 
-Higher is better, and mute is J = 0. But a program that plays more than 20 dB below the
+    F = (J + 3 W) / 2
+
+After the run, a different recognizer listens to the best programs, and one that gets fewer
+words right than the network described below doesn't count. Aim at speech that is easier to
+follow.
+
+Higher is better, and mute is J = 0 and W = 0. But a program that plays more than 20 dB below the
 deaf-side mic and has a J under 0.01 ranks below every program that plays. A finished algorithm
 may also make at most 15% of scenes worse by more than 0.05.
 
@@ -58,6 +65,10 @@ switch that turns it on only in scenes where it helps gains +0.03. An ideal time
 filter gains +0.20. A small recurrent network that sets the gain of 48 bands for both mics
 gains +0.22 and makes 1% of scenes worse. So most of the possible gain is in cleaning the
 sound moment by moment and band by band, using both mics, and not in one overall gain.
+W tells the last two apart: +0.19 with the ideal filter, but only +0.06 with the network. So
+the room left is in W, and most of it in front_diffuse, cocktail_around and front_noise_deaf.
+So far, the changes that raised the network's J a little lowered its W a little, and so did
+playing it louder.
 
 # Rules
 

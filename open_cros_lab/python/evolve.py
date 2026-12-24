@@ -275,9 +275,11 @@ def summarize(run):
 
     print("\nbest programs:")
     for child in sorted(children, key=lambda c: -c["combined_score"])[:5]:
+        words = f"W {child['words']:+.4f}, " if "words" in child else ""
         print(
             f"  {child['combined_score']:.4f} in stage {child['stage']:.0f}: "
-            f"J {child.get('j', 0):+.4f}, harmed {child.get('harm_rate', 0):.0%}, "
+            f"J {child.get('j', 0):+.4f}, {words}"
+            f"harmed {child.get('harm_rate', 0):.0%}, "
             f"gain {child['mean_gain_db']:+.1f} dB"
         )
 
@@ -296,6 +298,9 @@ def main():
     if args.resume:
         if not (run / SETTINGS_NAME).exists():
             parser.error(f"{run} has no {SETTINGS_NAME}, so it can't be resumed")
+        if not (run / evaluator.CLEAN_NAME).exists():
+            # Up to commit 767f3c8, which can still resume them.
+            parser.error(f"{run} was scored by J alone, and new scores count words too")
         if finished(run) >= args.iterations:
             parser.error(f"{run} already has {finished(run)} iterations")
         if spent(run / "calls.jsonl") >= args.budget_usd:

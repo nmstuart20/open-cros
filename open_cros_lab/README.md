@@ -220,7 +220,7 @@ talkers, no baseline but B6 helps by more than 0.03 (SPEC §4.6).
 
 ### Is HASPI right?
 
-Partly. A speech recognizer that nothing here was trained on agrees that B6 helps, but it
+Partly. A speech recognizer (Whisper) that B6 was not trained on agrees that B6 helps, but it
 sees far more room above B6 than HASPI does. The last part of B6's training doubled its HASPI
 gain without adding any words (SPEC §7.5):
 
@@ -239,6 +239,7 @@ uv run --script recognize.py ../cache/screen.jsonl ../cache/runs/screen \
 
 This downloads the recognizer (460 MB) once and then runs on this computer. It takes about
 0.4 s per file on a laptop's GPU. The first run named is the one others are compared with.
+`--recognizer parakeet` uses a second one (2.3 GB), which no score here uses.
 
 ## Tuning and headroom
 
@@ -336,7 +337,8 @@ web, and on two of the four islands it must, but it can't read files or run code
 the two crates it can use, earlier programs and their scores.
 
 `evaluator.py` scores a program in three stages of 99, 77 and 396 scenes (SPEC §7.3) and
-stops at the first one it fails.
+stops at the first one it fails. The last stage counts two things about equally: HASPI, and how
+probable Whisper finds the words that were really said (`confidence.py`, SPEC §7.5).
 
 **Stopping and resuming.** A run ends early at its budget, after three failed calls in a row
 (a usage limit, for example), if the evaluator breaks, or if you create a file called `stop`
@@ -347,8 +349,8 @@ the start, so later changes here don't affect it. After a crash it goes back to 
 checkpoint, at most a few iterations.
 
 **Better than B6 takes more than a higher score.** `words.py` plays the best programs in all
-748 scenes of `screen` and `rank`, and none counts as better than B6 unless the recognizer
-above gets at least as many words right with it. The run's `verdict.json` has the result, and
+748 scenes of `screen` and `rank`, and none counts as better than B6 unless the second
+recognizer, Parakeet, gets at least as many words right with it. The run's `verdict.json` has the result, and
 `best/` in the same folder goes by score alone (SPEC §7.5).
 
 ### Pilot, 2026-12-23

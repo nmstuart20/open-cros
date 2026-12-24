@@ -3,7 +3,7 @@
 
 import json
 import subprocess
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +12,8 @@ from score import METRICS, NORMAL_HEARING, score_runs
 LAB = Path(__file__).resolve().parent.parent
 # Longer than the sandbox's own limit, so that this only ends a stuck `crosim`.
 TIMEOUT_S = 660
+# `confidence.py` needs about 2 minutes, and more to transcribe the clean speech once.
+LISTENING_TIMEOUT_S = 1800
 
 
 class Rejected(Exception):
@@ -42,6 +44,8 @@ class Bench:
     sandbox: bool = False
     # What every candidate sees as `crate::WEIGHTS`.
     weights: bytes = b""
+    # Clean transcripts, if Whisper should listen too. That adds the metric `whisper`.
+    clean: Path | None = None
 
     @property
     def unaided(self):
@@ -67,9 +71,8 @@ class Bench:
         run = self.play(name, source)
         self._score(run)
         shared = ["--scenes", self.scenes, "--unaided", self.unaided]
-        report = self._crosim(
-            "report", run, *shared, "--json", "--metrics", *self.metrics
-        )
+        metrics = [*self.metrics, *(["whisper"] if self.clean else [])]
+        report = self._crosim("report", run, *shared, "--json", "--metrics", *metrics)
         remove_audio(run)
         facts = json.loads((run / "run.json").read_text())
         return json.loads(report)[0]["metrics"], facts
@@ -78,7 +81,30 @@ class Bench:
         return ["--scenes", self.scenes, "--cache", self.cache, "--out", out]
 
     def _score(self, run):
-        score_runs([run], self.cache, self.metrics, NORMAL_HEARING, self.pool)
+        with ThreadPoolExecutor(1) as beside:
+            # Whisper uses the GPU while HASPI keeps the CPU busy.
+            heard = beside.submit(self._listen, run) if self.clean else None
+            score_runs([run], self.cache, self.metrics, NORMAL_HEARING, self.pool)
+        if heard:
+            path = run / "scores.json"
+            scores = json.loads(path.read_text())
+            for scene, value in heard.result().items():
+                scores["scenes"][scene]["whisper"] = value
+            path.write_text(json.dumps(scores, indent=1) + "\n")
+
+    def _listen(self, run):
+        script = LAB / "python/confidence.py"
+        done = subprocess.run(
+            ["uv", "run", "--script", script, self.scenes, run]
+            + ["--clean", self.clean, "--cache", self.cache],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=LISTENING_TIMEOUT_S,
+        )
+        if done.returncode:
+            raise RuntimeError(f"confidence.py failed: {done.stderr[-2000:]}")
+        return json.loads((run / "whisper.json").read_text())
 
     def _crosim(self, *args):
         done = subprocess.run(

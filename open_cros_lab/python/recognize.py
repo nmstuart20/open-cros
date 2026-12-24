@@ -1,20 +1,30 @@
 # /// script
 # requires-python = "==3.13.*"
-# dependencies = ["numpy", "openai-whisper==20250625", "scipy"]
+# dependencies = [
+#     "librosa",
+#     "numpy",
+#     "openai-whisper==20250625",
+#     "scipy",
+#     "torch",
+#     "transformers==5.27.1",
+# ]
 # ///
 """Count the words a speech recognizer gets right with each device (SPEC §7.5).
 
     uv run --script recognize.py ../cache/screen.jsonl ../cache/runs/screen \\
-        unaided b6_network o2_ideal_mask
+        unaided b6_network o2_ideal_mask --recognizer parakeet
 
-The first run is the one that others are compared with. A check on HASPI by something no
-program here was tuned or trained on. The recognizer is Whisper, which runs on this
-computer after downloading its model (460 MB) once. Its own transcript of the clean
-speech counts as the truth, because scenes start and end in the middle of sentences.
+The first run is the one that others are compared with. Two recognizers can listen, both on
+this computer after downloading their model once:
 
-`words.py` runs this for the rule that a program must get at least as many words right as
-B6. Has its own environment, so scoring doesn't depend on it. The transcripts are kept in
-`recognized.json` in each run's folder.
+- `whisper` (460 MB). Evolution aims at this one too (`confidence.py`), so for evolved
+  programs it is no longer an independent check.
+- `parakeet` (2.3 GB, by NVIDIA, CC-BY-4.0) is built and trained differently. No program
+  here is tuned, trained or evolved on it, and it must stay that way. `words.py` runs it for
+  the rule that a program must get at least as many words right as B6.
+
+The recognizer's own transcript of the clean speech counts as the truth, because scenes
+start and end in the middle of sentences. Transcripts are kept in each run's folder.
 """
 
 import argparse
@@ -25,7 +35,9 @@ from pathlib import Path
 
 import numpy as np
 
-MODEL = "small.en"
+WHISPER = "small.en"
+PARAKEET = "nvidia/parakeet-ctc-0.6b"
+PARAKEET_REVISION = "ad09ba1cc62743fbc9814de5d2016fca9096485a"
 FS = 16_000
 LEVEL_RMS = 0.05
 RESAMPLES = 10_000
@@ -45,31 +57,68 @@ def words(text):
     return re.sub(r"[^a-z' ]", "", text.lower().replace("-", " ")).split()
 
 
-class Recognizer:
+def read(path):
+    """Always at the same level, so that only what is heard counts."""
+    from scipy.io import wavfile
+
+    fs, audio = wavfile.read(path)
+    assert fs == FS, path
+    audio = audio * (LEVEL_RMS / np.sqrt(np.mean(np.square(audio))))
+    return audio.astype(np.float32)
+
+
+def device(torch):
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+class Whisper:
     def __init__(self):
         import torch
         import whisper
 
         self.whisper, self.torch = whisper, torch
-        gpu = "mps" if torch.backends.mps.is_available() else "cpu"
-        self.model = whisper.load_model(
-            MODEL, device="cuda" if torch.cuda.is_available() else gpu
-        )
+        self.model = whisper.load_model(WHISPER, device=device(torch)).eval()
+
+    def spectrogram(self, path):
+        audio = self.whisper.pad_or_trim(self.torch.from_numpy(read(path)))
+        return self.whisper.log_mel_spectrogram(audio).to(self.model.device)
 
     def __call__(self, path):
-        from scipy.io import wavfile
-
-        fs, audio = wavfile.read(path)
-        assert fs == FS, path
-        audio = audio * (LEVEL_RMS / np.sqrt(np.mean(np.square(audio))))
-        audio = self.torch.from_numpy(audio.astype(np.float32))
-        sound = self.whisper.log_mel_spectrogram(self.whisper.pad_or_trim(audio))
         options = self.whisper.DecodingOptions(
             language="en", without_timestamps=True, fp16=False, temperature=0.0
         )
-        return words(
-            self.whisper.decode(self.model, sound.to(self.model.device), options).text
-        )
+        sound = self.spectrogram(path)
+        return words(self.whisper.decode(self.model, sound, options).text)
+
+
+class Parakeet:
+    def __init__(self):
+        import torch
+        from transformers import AutoModelForCTC, AutoProcessor
+
+        self.torch = torch
+        place = {"revision": PARAKEET_REVISION}
+        self.processor = AutoProcessor.from_pretrained(PARAKEET, **place)
+        model = AutoModelForCTC.from_pretrained(PARAKEET, dtype=torch.float32, **place)
+        self.model = model.to(device(torch)).eval()
+
+    def __call__(self, path):
+        sound = self.processor(read(path), sampling_rate=FS, return_tensors="pt")
+        with self.torch.no_grad():
+            logits = self.model(**sound.to(self.model.device)).logits[0]
+        # The best token of each step, once per stretch, without the blanks in between.
+        tokens = self.torch.unique_consecutive(logits.argmax(-1)).tolist()
+        blank = self.model.config.pad_token_id
+        return words(self.processor.tokenizer.decode([t for t in tokens if t != blank]))
+
+
+# And where each keeps its transcripts, because those of one mean nothing to the other.
+RECOGNIZERS = {
+    "whisper": (Whisper, "recognized"),
+    "parakeet": (Parakeet, "recognized_parakeet"),
+}
 
 
 def transcripts(recognizer, paths, store):
@@ -92,6 +141,7 @@ def main():
     parser.add_argument("folder", type=Path, help="holds the runs")
     parser.add_argument("runs", nargs="+")
     parser.add_argument("--cache", type=Path, default=Path("../cache/scenes"))
+    parser.add_argument("--recognizer", choices=RECOGNIZERS, default="whisper")
     parser.add_argument("--json", type=Path, help="also write the counts to this file")
     args = parser.parse_args()
 
@@ -100,17 +150,18 @@ def main():
         hashlib.sha256(line.encode()).hexdigest(): json.loads(line)["stratum"]
         for line in lines
     }
-    recognizer = Recognizer()
+    recognizer, store = RECOGNIZERS[args.recognizer]
+    recognizer = recognizer()
     clean = transcripts(
         recognizer,
         {scene: args.cache / scene / "ref.wav" for scene in strata},
-        args.folder / "recognized_clean.json",
+        args.folder / f"{store}_clean.json",
     )
     total = np.array([len(clean[scene]) for scene in strata])
     wrong = {}
     for run in args.runs:
         paths = {scene: args.folder / run / f"{scene}.wav" for scene in strata}
-        heard = transcripts(recognizer, paths, args.folder / run / "recognized.json")
+        heard = transcripts(recognizer, paths, args.folder / run / f"{store}.json")
         wrong[run] = np.array([errors(clean[s], heard[s]) for s in strata])
 
     # Whole scenes are drawn again, because the words in one share their fate.

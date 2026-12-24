@@ -28,6 +28,8 @@ from claude_client import RUN_VARIABLE, stop
 JOBS = 6
 # In the run folder, and empty in a run without one. Programs change, but this doesn't.
 WEIGHTS_NAME = "seed.weights"
+# In the run folder too: what Whisper hears in the clean speech of the last stage.
+CLEAN_NAME = "clean_words.json"
 
 # Rule 2 in SPEC §1.
 HARM_LIMIT = 0.15
@@ -51,12 +53,14 @@ class Stage:
     # Lowest J that goes on to the next stage.
     needed: float
     shows_scenes: bool = True
+    # Whether a speech recognizer listens too.
+    listens: bool = False
 
 
 STAGES = [
     Stage("screen", 9, 0.10, 0.20, -0.01, shows_scenes=False),
     Stage("select", 7, 0.40, 0.20, 0.0),
-    Stage("rank", 36, 0.70, 0.30, -math.inf),
+    Stage("rank", 36, 0.70, 0.30, -math.inf, listens=True),
 ]
 # The last stage, for a candidate that harms too many scenes. It lies between the bands
 # of the last two stages.
@@ -68,13 +72,24 @@ QUIET_DB = -20.0
 QUIET_NEEDS_J = 0.01
 QUIET_BASE, QUIET_WIDTH = 0.05, 0.05
 
+# HASPI rates B6 as high as a filter that is told where the speech is, though a recognizer
+# understands far less with B6. So the last stage counts both, about equally: B6 has a J of
+# 0.21 and makes the right words 0.063 more probable.
+WORDS_SCALE = 3.0
+
+
+def fitness(j, words=None):
+    """What the bands of a stage are filled by. Silence is 0. `words` is how much more
+    probable the right words got (`confidence.py`), in a stage that listens."""
+    return j if words is None else (j + WORDS_SCALE * words) / 2
+
 
 def is_idle(j, mean_gain_db):
     return mean_gain_db < QUIET_DB and j < QUIET_NEEDS_J
 
 
-def combined_score(stage, j, harm_rate, mean_gain_db):
-    u = min(max((j + 1) / 2, 0.0), 1.0)
+def combined_score(stage, j, harm_rate, mean_gain_db, words=None):
+    u = min(max((fitness(j, words) + 1) / 2, 0.0), 1.0)
     if is_idle(j, mean_gain_db):
         return QUIET_BASE + QUIET_WIDTH * u
     if stage is STAGES[-1] and harm_rate > HARM_LIMIT:
@@ -102,10 +117,11 @@ def bench(run, stage, work=None):
         metrics=("haspi",),
         sandbox=True,
         weights=(run / WEIGHTS_NAME).read_bytes(),
+        clean=run / CLEAN_NAME if stage.listens else None,
     )
 
 
-def feedback(stage, haspi, facts, score, source):
+def feedback(stage, haspi, facts, score, source, whisper=None):
     """What the model is told. Nothing that identifies a scene or this computer."""
     number = STAGES.index(stage) + 1
     lines = [
@@ -114,6 +130,12 @@ def feedback(stage, haspi, facts, score, source):
         f"Mean improvement {haspi['mean_delta']:+.4f}",
         f"{haspi['harm_rate']:.0%} of scenes made worse (limit {HARM_LIMIT:.0%})",
     ]
+    if whisper:
+        words = whisper["mean_delta"]
+        lines += [
+            f"W {words:+.4f}: how much more probable the recognizer finds the right words",
+            f"F {fitness(haspi['j'], words):+.4f} = (J + 3 W) / 2, which sets the score",
+        ]
     if is_idle(haspi["j"], facts["mean_gain_db"]):
         lines.append(
             f"Stopped here: almost silent (under {QUIET_DB:.0f} dB) and gains nothing, "
@@ -121,8 +143,11 @@ def feedback(stage, haspi, facts, score, source):
         )
     elif haspi["j"] < stage.needed:
         lines.append(f"Stopped here: the next stage needs J of {stage.needed:+.2f}")
-    lines += ["", "Mean improvement by situation:"]
-    lines += [f"  {s['stratum']}: {s['delta']:+.4f}" for s in haspi["strata"]]
+    lines += ["", f"Mean improvement by situation{', J then W' if whisper else ''}:"]
+    heard = whisper["strata"] if whisper else [None] * len(haspi["strata"])
+    for s, w in zip(haspi["strata"], heard, strict=True):
+        also = f", {w['delta']:+.4f}" if w else ""
+        lines.append(f"  {s['stratum']}: {s['delta']:+.4f}{also}")
     if stage.shows_scenes:
         lines += ["", "Worst scenes:"]
         lines += [f"  {w['delta']:+.3f}: {w['scene']}" for w in haspi["worst"]]
@@ -164,9 +189,11 @@ def assess(source, run):
                 stages.append({"split": stage.split, "rejected": text})
                 break
             haspi = results["haspi"]
+            whisper = results.get("whisper")
+            words = whisper and whisper["mean_delta"]
             idle = is_idle(haspi["j"], facts["mean_gain_db"])
             score = combined_score(
-                stage, haspi["j"], haspi["harm_rate"], facts["mean_gain_db"]
+                stage, haspi["j"], haspi["harm_rate"], facts["mean_gain_db"], words
             )
             metrics |= {
                 "combined_score": score,
@@ -180,11 +207,12 @@ def assess(source, run):
                 "mean_delta": haspi["mean_delta"],
                 "harm_rate": haspi["harm_rate"],
             }
-            text = feedback(stage, haspi, facts, score, source)
+            if whisper:
+                metrics |= {"words": words, "fitness": fitness(haspi["j"], words)}
+            text = feedback(stage, haspi, facts, score, source, whisper)
             seconds = round(time.monotonic() - start, 1)
-            stages.append(
-                {"split": stage.split, "seconds": seconds, "haspi": haspi} | facts
-            )
+            record = {"split": stage.split, "seconds": seconds} | results
+            stages.append(record | facts)
             if idle or haspi["j"] < stage.needed:
                 break
     return metrics, text, stages

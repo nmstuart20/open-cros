@@ -84,7 +84,8 @@ open-cros-sim/
   python/
     render.py  score.py  evaluator.py  tune.py
     network.py  train.py       # B6 (§9.6)
-    recognize.py  words.py     # a second opinion on HASPI (§7.5)
+    confidence.py              # the word measure in the last stage (§7.5)
+    recognize.py  words.py     # a second opinion on the scores (§7.5)
     pyproject.toml           # exact version pins + lock file
   candidates/                # baselines, also used as evolution seeds
   scenes/                    # dev templates only
@@ -468,18 +469,18 @@ Mute scores `J = 0`. Useful algorithms score above zero, and hurting a few scene
 
 OpenEvolve ranks programs by one number, `combined_score`, even when they stopped at different stages. Without separate bands, a program with a lucky stage 1 score could outrank one that passed stage 3.
 
-With `u = clamp((J + 1) / 2, 0, 1)`:
+With `u = clamp((F + 1) / 2, 0, 1)`, where `F` is `J` in stages 1 and 2, and `(J + 3W) / 2` in stage 3. `W` is the word measure of §7.5:
 
 | Stage | Work | `combined_score` | Continue if |
 |---|---|---|---|
 | 1a | lint, build, gates | `0.0` on failure | all pass |
 | 1b | 99 scenes, HASPI | `0.10 + 0.20u` | `J >= -0.01` |
 | 2 | 77 scenes, HASPI | `0.40 + 0.20u` | `J >= 0` |
-| 3 | 396 scenes, HASPI | `0.70 + 0.30u` if it harms at most 15% of scenes, else `0.60 + 0.10u` | end |
+| 3 | 396 scenes, HASPI and Whisper | `0.70 + 0.30u` if it harms at most 15% of scenes, else `0.60 + 0.10u` | end |
 
 **Near silence:** in any stage, a program that plays more than 20 dB below the deaf-side microphone and has `J < 0.01` stops there with `0.05 + 0.05u`, below every program that plays. Otherwise near-silent programs take over (§9.5). One that plays rarely but helps when it does passes, because its `J` is higher. `J` itself is unchanged, so mute is still 0 in every report.
 
-Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds included. That is three times as long as before the cocktail-party strata, mostly because of the 10 s scenes. Unaided scores are cached. A candidate rejected in any stage scores 0, even if it passed earlier ones.
+Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds included. That is three times as long as before the cocktail-party strata, mostly because of the 10 s scenes. Unaided scores are cached. Listening adds about 30 s to stage 3, because Whisper uses the GPU while HASPI keeps the CPU busy (190 s measured for B6, 2026-12-24). A candidate rejected in any stage scores 0, even if it passed earlier ones.
 
 ### 7.4 Reported for every candidate
 
@@ -488,6 +489,7 @@ Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds
 - Worst five scenes
 - Measured delay, compute estimate, state size
 - Swap-test result
+- In stage 3, `W` in total and per stratum, and `F`
 
 ---
 
@@ -509,14 +511,30 @@ A program that is trained or evolved on HASPI learns what HASPI likes, which is 
 - **Training toward HASPI doubled the HASPI gain and added no words:** +0.2 points, 95% interval -1.2 to +1.7. STOI went down. Speech stands out 0.4 dB more, so the step isn't empty, but most of it suits HASPI and not a listener. Evolution aims at HASPI too, so expect the same there.
 - The recognizer isn't a listener either. It hears one ear's sound, and works worse in noise than people do.
 
-**Decided 2026-12-23, for M5d:** `J` stays the fitness, because the recognizer is too slow and too noisy for every program. The best programs of a run are also compared by words right, and none counts as better than B6 unless it gets at least as many. `words.py` does this:
+**Decided 2026-12-24: the last stage scores words too,** after the first long run found only programs with a higher `J` and no more words (§9.5). Counting words is too coarse to steer by: most small changes flip no word. `confidence.py` therefore reads the clean transcript to Whisper and takes the probability it gives to each correct next piece of a word. `W` is the mean over a scene, minus the same without a device, averaged over the strata as in §7.2.
 
+| Change from B6, 396 `rank` scenes | `J` | `W` (standard errors) | Parakeet, probability of the words | Parakeet, words right |
+|---|---|---|---|---|
+| Best three of the long run | up to +0.006 | -0.006 to -0.007 (-4.7 to -5.7) | -0.005 to -0.006 (-1.6 to -2.0) | -0.2 points (-0.4 to -0.7) |
+| B6 played 3 dB louder | -0.001 | -0.007 (-4.2) | -0.007 (-2.0) | +0.2 points (+0.6) |
+| O2 | -0.060 | +0.125 (+20) | +0.133 (+12) | +13.6 points (+12) |
+
+- **`F = (J + 3W) / 2`:** B6 has a `J` of +0.211 and a `W` of +0.063, so the 3 makes both count about equally. It is a choice, not a measurement.
+- **Large differences are certain, small ones are not.** Parakeet, a recognizer built and trained differently, agrees about O2. About the four small changes it only leans the same way, and by words right it sees no difference. So `W` stops evolution from collecting gains in `J` that cost words, but a difference in `W` of 0.006 is not proof that a program is less clear.
+- `W` leaves room above B6, which `J` doesn't. Most of it is in `front_diffuse`, `cocktail_around` and `front_noise_deaf`.
+- The harm limit still goes by HASPI alone.
+- The same audio gives exactly the same `W` on the same computer.
+- Runs from before this can't be resumed with it, because their scores mean something else. `evolve.py` refuses.
+
+**The final check, decided 2026-12-23, recognizer changed 2026-12-24:** the best programs of a run are also compared by words right, and none counts as better than B6 unless it gets at least as many. `words.py` does this:
+
+- **Which recognizer:** Parakeet CTC 0.6B. Whisper did this until it became part of the score. Never tune, train or evolve on Parakeet, or nothing independent is left.
 - **Which programs:** the five with the highest `combined_score`, if that is above B6's in the same run. `--finalists` compares more.
 - **Which scenes:** all 748 of `screen` and `rank`, played in the sandbox by the run's own copy of `crosim`.
 - **When:** B6's words are counted before anything is bought, so a broken recognizer stops the run while it is still free. The finalists are compared at the end.
 - **The count decides, not the interval.** The 95% interval is printed next to it. It is 1 to 1.5 points either way, so a program that changes nothing about the words passes about half the time. Passing means "not shown to be worse", not "clearer".
 - The models that write the programs are told about this rule, but not the counts.
-- **Tried on B6 played 3 dB louder:** `J` is the same (+0.210 against +0.211), but it gets 92 fewer of the 7,467 words right (-2.4 to -0.1 points), so it doesn't count.
+- **Tried on B6 played 3 dB louder, with Whisper:** `J` is the same (+0.210 against +0.211), but it gets 92 fewer of the 7,467 words right (-2.4 to -0.1 points), so it doesn't count. Parakeet would let it through on the 396 `rank` scenes, but its `F` is lower than B6's.
 
 ---
 

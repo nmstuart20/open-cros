@@ -46,7 +46,8 @@ def scored(monkeypatch, tmp_path):
             result = results[self.split]
             if isinstance(result, Exception):
                 raise result
-            return {"haspi": result}, FACTS | results.get("facts", {})
+            heard = {"whisper": results["words"]} if self.split == "rank" else {}
+            return {"haspi": result} | heard, FACTS | results.get("facts", {})
 
     monkeypatch.setattr(evaluator, "bench", lambda run, stage, work: FakeBench(stage))
     monkeypatch.setenv(RUN_VARIABLE, str(tmp_path))
@@ -76,13 +77,27 @@ def test_stages_stop_at_the_first_failure(scored, tmp_path):
     assert len(stages) == 1
 
     scored |= {"screen": haspi(0.02), "select": haspi(0.0), "rank": haspi(0.1, 0.2)}
+    scored |= {"words": haspi(0.02)}
     metrics, text, stages = evaluator.assess("", tmp_path)
     assert metrics["stage"] == 3
-    assert metrics["combined_score"] == pytest.approx(0.60 + 0.10 * 0.55)
+    assert metrics["combined_score"] == pytest.approx(0.60 + 0.10 * 0.54)
+    assert metrics["words"] == 0.02
+    assert metrics["fitness"] == pytest.approx((0.1 + 3 * 0.02) / 2)
+    assert "F +0.0800 = (J + 3 W) / 2" in text
+    assert "deaf_quiet: +0.1000, +0.0200" in text
     assert "babble deaf side" in text
     assert metrics["log2_instructions"] == 10
     assert "Source: 0 characters" in text
     assert len(stages) == 3
+
+
+def test_words_can_outweigh_a_higher_j():
+    # B6, and the program that beat it on J in the first long run (SPEC §9.5).
+    rank = evaluator.STAGES[-1]
+    b6 = evaluator.combined_score(rank, 0.211, 0.02, 0.0, 0.0630)
+    assert evaluator.combined_score(rank, 0.217, 0.02, 0.0, 0.0573) < b6
+    assert evaluator.combined_score(rank, 0.151, 0.07, 0.0, 0.1879) > b6
+    assert evaluator.fitness(0.0, 0.0) == 0
 
 
 def test_near_silence_ranks_below_everything_that_plays(scored, tmp_path):
