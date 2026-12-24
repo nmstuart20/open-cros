@@ -12,6 +12,7 @@ use crate::{
     device::{FULL_SCALE_PA, gaussian},
     host::{TIMEOUT, play},
     lint::lint,
+    program::Program,
     sandbox::Sandbox,
 };
 
@@ -61,10 +62,10 @@ pub enum Candidate {
 }
 
 impl Candidate {
-    fn build(source: &str, place: Place) -> Result<Self, Failure> {
+    fn build(program: &Program, place: Place) -> Result<Self, Failure> {
         Ok(match place {
-            Place::Here => Self::Here(build(source, BUILD_TIMEOUT)?),
-            Place::Sandbox => Self::Sandboxed(Sandbox::start(source, BUILD_TIMEOUT)?),
+            Place::Here => Self::Here(build(program, BUILD_TIMEOUT)?),
+            Place::Sandbox => Self::Sandboxed(Sandbox::start(program, BUILD_TIMEOUT)?),
         })
     }
 
@@ -100,24 +101,25 @@ pub struct Facts {
     pub instructions_per_block: Option<u64>,
 }
 
-pub fn check(source: &str, place: Place) -> Result<Passed, Failure> {
-    let violations = lint(source);
+pub fn check(program: &Program, place: Place) -> Result<Passed, Failure> {
+    let violations = lint(&program.source);
     if !violations.is_empty() {
         let lines: Vec<String> = violations.iter().map(ToString::to_string).collect();
         return Err(Failure::rejected("lint", lines.join("\n")));
     }
 
-    let candidate = Candidate::build(source, place)?;
+    let limit_tables = |what: &str, bytes: u64| {
+        if bytes <= MAX_TABLE_BYTES as u64 {
+            return Ok(());
+        }
+        let detail = format!("{what} take {bytes} bytes; the limit is {MAX_TABLE_BYTES}");
+        Err(Failure::rejected("tables", detail))
+    };
+    // Checked before the build too, which would leave out weights that nothing uses.
+    limit_tables("the weights", program.weights.len() as u64)?;
+    let candidate = Candidate::build(program, place)?;
     let sizes = candidate.sizes();
-    if sizes.tables > MAX_TABLE_BYTES as u64 {
-        return Err(Failure::rejected(
-            "tables",
-            format!(
-                "constant tables take {} bytes; the limit is {MAX_TABLE_BYTES}",
-                sizes.tables
-            ),
-        ));
-    }
+    limit_tables("constant tables", sizes.tables)?;
 
     let delay = measure_delay(&candidate)?.max(delay_in_bursts(&candidate)?);
     if let Some(delay) = delay.filter(|&delay| delay > MAX_DELAY) {

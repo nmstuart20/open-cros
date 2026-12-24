@@ -41,6 +41,7 @@ LABELS = {
     "b3_gate": "Gate (B3)",
     "b4_tuned_gate": "Tuned gate (B4)",
     "b5_band_gate": "Band gate (B5)",
+    "b6_network": "Network (B6)",
 }
 
 # Slots 1 to 3 of the validated palette, on white.

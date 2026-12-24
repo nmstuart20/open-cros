@@ -24,6 +24,8 @@ use sha2::{Digest, Sha256};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
 #[serde(rename_all = "snake_case")]
 pub enum Split {
+    /// For training networks. Nothing is ever scored on it.
+    Train,
     Screen,
     Select,
     Rank,

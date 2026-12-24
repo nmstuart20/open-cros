@@ -18,7 +18,7 @@ const PLAIN_CROS: &str = include_str!("../../../candidates/b2_plain_cros.rs");
 const LIMIT: Duration = Duration::from_secs(120);
 
 fn check(source: &str) -> Result<Passed, Failure> {
-    gate::check(source, Place::Here)
+    gate::check(&source.into(), Place::Here)
 }
 
 fn gate_path(path: &Path) -> Output {
@@ -53,6 +53,13 @@ fn every_checked_in_candidate_passes() {
     let mut count = 0;
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
+        if path.extension().is_none_or(|extension| extension != "rs") {
+            continue;
+        }
+        // Its weights are not in the repository. test_network.py checks it with others.
+        if path.ends_with("b6_network.rs") && !path.with_extension("weights").exists() {
+            continue;
+        }
         let output = gate_path(&path);
         assert!(output.status.success(), "{}: {output:?}", path.display());
         count += 1;
@@ -66,7 +73,7 @@ fn unsafe_is_rejected_by_the_lint_and_by_the_compiler() {
     assert_rejected(&gate(&source), "rejected (lint): line 21: `unsafe`");
 
     // The second layer must hold even if the lint misses something.
-    let Err(Failure::Rejected { detail: log, .. }) = build(&source, LIMIT) else {
+    let Err(Failure::Rejected { detail: log, .. }) = build(&source.as_str().into(), LIMIT) else {
         panic!("the compiler accepted unsafe code");
     };
     assert!(
@@ -82,7 +89,7 @@ fn include_str_is_rejected_before_compiling() {
     assert_rejected(&gate(&source), "(lint): line 21: macro `include_str!`");
 
     // Shows why the lint is needed: the compiler alone lets this through.
-    build(&source, LIMIT).expect("compiles without the lint");
+    build(&source.as_str().into(), LIMIT).expect("compiles without the lint");
 }
 
 #[test]
@@ -92,7 +99,7 @@ fn renamed_include_str_is_a_real_exploit_and_is_rejected() {
         "use core::include_str as matches; pub const S: &str = matches!({file:?});"
     ));
     assert_rejected(&gate(&source), "cannot rename anything to `matches`");
-    build(&source, LIMIT).expect("compiles without the lint");
+    build(&source.as_str().into(), LIMIT).expect("compiles without the lint");
 }
 
 #[test]
@@ -127,7 +134,9 @@ fn endless_const_code_times_out() {
     let source = with(
         "#[allow(long_running_const_eval)] pub const N: u32 = { let mut n = 0u32; loop { n ^= 1; } };",
     );
-    let Err(Failure::Rejected { gate, detail }) = build(&source, Duration::from_secs(5)) else {
+    let Err(Failure::Rejected { gate, detail }) =
+        build(&source.as_str().into(), Duration::from_secs(5))
+    else {
         panic!("endless code compiled");
     };
     assert_eq!(gate, "build");
@@ -253,7 +262,7 @@ fn panics_and_stack_overflow_are_rejected() {
 #[test]
 fn an_endless_loop_times_out() {
     let source = processing("loop { core::hint::spin_loop(); }");
-    let built = build(&source, LIMIT).unwrap();
+    let built = build(&source.as_str().into(), LIMIT).unwrap();
     let silence = [0.0; 16];
     let result = play(&built.host, &silence, &silence, Duration::from_secs(1));
     let Err(Failure::Rejected { gate, detail }) = result else {
@@ -285,6 +294,35 @@ fn large_constant_tables_are_rejected() {
     let bytes = passed.facts.sizes.tables;
     assert!((64 * 1024..70 * 1024).contains(&bytes), "{bytes}");
     assert_fails(&table(33 * 1024), "tables", "the limit is 131072");
+}
+
+#[test]
+fn weights_next_to_the_candidate_are_used_and_count_as_tables() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("candidate.rs");
+    let gate_with = |weights: &[u8]| {
+        fs::write(path.with_extension("weights"), weights).unwrap();
+        gate_path(&path)
+    };
+
+    // Plays the deaf side only if every weight arrives.
+    let body = "let i = x.good[0].to_bits() as usize % crate::WEIGHTS.len();
+                assert!(crate::WEIGHTS.len() == 70_000 && crate::WEIGHTS[i] == (i % 251) as u8);
+                y.copy_from_slice(&x.deaf);";
+    fs::write(&path, processing(body)).unwrap();
+    let weights: Vec<u8> = (0..70_000).map(|i| (i % 251) as u8).collect();
+    let output = gate_with(&weights);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{output:?}");
+    let tables: Vec<&str> = stdout.split(", ").collect();
+    let tables: u32 = tables[1].split(' ').next().unwrap().parse().unwrap();
+    assert!((70_000..72_000).contains(&tables), "{stdout}");
+    assert_rejected(&gate_with(&weights[1..]), "rejected (run)");
+
+    // Too many are refused even if nothing uses them.
+    fs::write(&path, PLAIN_CROS).unwrap();
+    assert!(gate_with(&vec![0; 128 * 1024]).status.success());
+    assert_rejected(&gate_with(&vec![0; 128 * 1024 + 1]), "rejected (tables)");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Compiles exactly one candidate file and checks that it fits the contract.
 //!
-//! `CROS_CANDIDATE` selects the file, defaulting to plain CROS. Use an absolute
-//! path. Nothing here vets the source: run untrusted code through `crosim gate`.
+//! `CROS_CANDIDATE` selects the file, defaulting to plain CROS, and `CROS_WEIGHTS` its
+//! weights file, defaulting to none. Use absolute paths. Nothing here vets the source: run untrusted code through `crosim gate`.
 #![no_std]
 #![forbid(unsafe_code)]
 
@@ -12,6 +12,10 @@ mod candidate {
 }
 
 pub use candidate::Algo;
+
+/// The candidate's weights file, for it to use as `crate::WEIGHTS`. Counts as a constant
+/// table.
+pub const WEIGHTS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/candidate.weights"));
 
 use cros_abi::{Block, MAX_STATE_BYTES, Out};
 

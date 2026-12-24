@@ -4,3 +4,4 @@
 !rust-toolchain.toml
 !candidates
 !crates
+candidates/*.weights

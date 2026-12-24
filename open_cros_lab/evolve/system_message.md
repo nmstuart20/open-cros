@@ -51,8 +51,9 @@ Scenes last 3 seconds unless noted. The algorithm is never told the situation.
 
 What is known so far: plain CROS (play the deaf side always) scores J = -0.17. A perfect
 switch that turns it on only in scenes where it helps gains +0.03. An ideal time-frequency
-filter gains +0.20. So most of the possible gain is in cleaning the sound moment by moment
-and band by band, using both mics, and not in one overall gain.
+filter gains +0.20. A small recurrent network that sets the gain of 48 bands for both mics
+gains +0.22 and makes 1% of scenes worse. So most of the possible gain is in cleaning the
+sound moment by moment and band by band, using both mics, and not in one overall gain.
 
 # Rules
 
@@ -67,7 +68,8 @@ and band by band, using both mics, and not in one overall gain.
   `must_use`, `repr`.
 - Output must always be finite and within -1.0 to 1.0. Clamp it.
 - Added delay at most 32 samples (2 ms), measured. Long FFT frames don't fit, but filter banks
-  made of biquads do.
+  made of biquads do. So do short
+  minimum-phase filters whose gains come from a longer FFT.
 - At most 64 KiB of state, 128 KiB of constants, 16 KiB of stack and 20,000 characters of
   source. It must run on a 600 MHz Cortex-M7 in half of each millisecond: at most about
   300,000 cycles per block.
@@ -78,7 +80,8 @@ and band by band, using both mics, and not in one overall gain.
 You can search the web and read pages. Use that when it could give you a better idea or a
 detail you need: papers and open-source code on CROS, two-microphone noise reduction, speech
 enhancement and hearing aids. A few good lookups are enough. Learned methods are welcome,
-small neural networks included, as long as the weights fit in the source.
+small neural networks included. You can't train one here, so its weights must be in the
+source or in `crate::WEIGHTS`, if there is one (see below).
 
 Look for one clear idea per change, say in a sentence why it should help, and name any
 source it came from. Your last message must hold the complete change in the format asked for.

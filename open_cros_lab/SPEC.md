@@ -83,6 +83,8 @@ open-cros-sim/
     crosim/                  # CLI: gen, gate, run, fitness, report
   python/
     render.py  score.py  evaluator.py  tune.py
+    network.py  train.py       # B6 (§9.6)
+    recognize.py               # a second opinion on HASPI (§7.5)
     pyproject.toml           # exact version pins + lock file
   candidates/                # baselines, also used as evolution seeds
   scenes/                    # dev templates only
@@ -158,6 +160,7 @@ The algorithm is never told. In the seven strata above, the scored target is a s
 
 | Split | Scenes | Used for | Visible to evolution? |
 |---|---|---|---|
+| `train` | mixed while training | training networks, never a score | no, only the finished weights |
 | `screen` | 99 | Stage 1 | score + mean per stratum |
 | `select` | 77 | Stage 2 | score + feedback |
 | `rank` | 396 | Stage 3 | score + feedback |
@@ -377,10 +380,12 @@ A new `Algo` is created for every scene. It never receives scene IDs, labels, se
 | Dependencies | `core`, `cros-abi`, `cros-dsp`, `libm` | build config |
 | Macros | allowlist only | AST check with `syn` |
 | State size | 64 KiB | `size_of::<Algo>()` |
-| Constant tables | 128 KiB | linked section size |
+| Constant tables, weights included | 128 KiB | linked section size |
 | Stack | 16 KiB **[ASSUMED]** | roughly, by a small stack on the host; target build in M7 |
 | Source length | 20,000 characters | OpenEvolve config |
 | Output | finite, within ±1.0 full scale | runner |
+
+**Weights.** A candidate `name.rs` may come with `name.weights`, which it reads as `crate::WEIGHTS`, a constant `&[u8]`. The layout is its own business.
 
 **Forbidding unsafe code is not enough.** `include_str!` still compiled under that rule and can read files at build time **[CHECKED]**. Reject `include*!`, `env!`, `option_env!`, `asm!`, `#[path]`, `extern crate` and unknown macros *before* compiling.
 
@@ -410,6 +415,7 @@ At 1 ms per block:
 - **In the loop:** instruction count on the host, from Valgrind in the sandbox, scaled by a measured factor. Until that factor exists, evolution uses the plain count.
 - **For finalists:** real cycle counts on a Teensy using its DWT counter.
 - Calibrate the factor on at least five baselines before trusting the gate. Until then, report compute but don't reject on it.
+- **The count is an average, but the deadline is per block.** A program that does all its work in one block out of four can pass here and miss deadlines on the device. B6 spreads its work on purpose. Measure the worst block in M7.
 
 ---
 
@@ -477,6 +483,28 @@ Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds
 
 ---
 
+### 7.5 A second opinion: speech recognition
+
+A program that is trained or evolved on HASPI learns what HASPI likes, which is not always clearer speech. `recognize.py` therefore counts the words that a speech recognizer (Whisper `small.en`) gets right. No program here has been trained or tuned on it.
+
+**Result, 2026-12-23: HASPI puts the strongest programs too close together.** On 352 `screen` scenes, with words also counted on 396 `rank` scenes (7,467 words in all):
+
+| | HASPI, mean delta | STOI, mean delta | Speech-to-noise at the ear | Words right | On `rank` |
+|---|---|---|---|---|---|
+| Unaided | 0 | 0 | 0 | 23.6% | 31.2% |
+| B2 | -0.022 | -0.009 | not measured | 21.9% | 30.6% |
+| B6 after step 1, without HASPI | +0.098 | +0.095 | +1.7 dB | 32.2% | 40.4% |
+| **B6** | **+0.217** | +0.072 | +2.1 dB | **33.0%** | **40.1%** |
+| O2 | +0.200 | +0.081 | +5.1 dB | 50.6% | 55.1% |
+
+- HASPI rates B6 above O2, but O2 recovers almost three times as many words.
+- **Training toward HASPI doubled the HASPI gain and added no words:** +0.2 points, 95% interval -1.2 to +1.7. STOI went down. Speech stands out 0.4 dB more, so the step isn't empty, but most of it suits HASPI and not a listener. Evolution aims at HASPI too, so expect the same there.
+- The recognizer isn't a listener either. It hears one ear's sound, and works worse in noise than people do.
+
+**Proposed for M5d:** `J` stays the fitness, because the recognizer is too slow and too noisy for every program. The best programs of a run are also compared by words right, and none counts as better than B6 unless it gets at least as many. This must be settled before the run starts.
+
+---
+
 ## 8. Baselines
 
 | ID | Algorithm | Purpose |
@@ -487,7 +515,7 @@ Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds
 | B3 | gate: turn CROS down when the deaf side is noisier | hand-written rule |
 | B4 | B3 with parameters tuned by ordinary search | **the one to beat** |
 | B5 | per-frequency-band version of B3 | stronger evolution seed |
-| B6 | small neural network that sets band gains (planned, §9.6) | is learning worth it? |
+| B6 | small neural network that sets band gains (§9.6) | is learning worth it? **Yes** |
 | O1 | per-scene best of B0 and B2, chosen with the answer key | ceiling for simple switching |
 | O2 | ideal mask using the clean stems | rough ceiling for filtering |
 
@@ -509,6 +537,36 @@ O1 and O2 cheat on purpose. They show how much improvement is available.
 So where the microphones sit matters little to these algorithms, which only turn whole bands up or down. It may matter more to ones that use the timing between microphones.
 
 **Repeated with the cocktail-party strata in fitness, 2026-12-23: still go.** O2 is 0.200 above the retuned B4 (0.182 to 0.219) on 352 `screen` scenes. B4 is almost mute again, at `J = -0.003`. No setting of this gate beats silence, and the best one that plays a clear amount harms scenes for almost no gain.
+
+**B6 is the first program that beats silence, 2026-12-23.** It was trained on other talkers and other rooms, and its design was chosen on `select`. It was scored on these two splits only after that:
+
+| | `screen` (352 scenes) | `rank` (396 scenes) |
+|---|---|---|
+| `J` | +0.207 | +0.211 |
+| Mean delta | +0.217 | +0.225 |
+| Above B4, 95% interval | +0.199 to +0.236 | +0.207 to +0.244 |
+| Harmed scenes | 1% | 2% |
+
+| Mean delta | B2 | B6 | O2 | B6 on `rank` | B6, words right, `screen` / `rank` |
+|---|---|---|---|---|---|
+| `good_noise_deaf` | -0.147 | +0.130 | +0.010 | +0.114 | +1 / +5 |
+| `deaf_noise_good` | +0.101 | +0.398 | +0.409 | +0.338 | +21 / +31 |
+| `front_noise_deaf` | -0.056 | +0.289 | +0.331 | +0.301 | +13 / +1 |
+| `front_noise_good` | +0.019 | +0.312 | +0.268 | +0.309 | +22 / +20 |
+| `front_diffuse` | -0.025 | +0.172 | +0.242 | +0.213 | +2 / +3 |
+| `deaf_quiet` | +0.052 | +0.155 | +0.112 | +0.178 | +1 / -3 |
+| `front_quiet` | -0.046 | +0.093 | -0.015 | +0.102 | 0 / -2 |
+| `cocktail_deaf` | -0.068 | +0.240 | +0.218 | +0.255 | +16 / +15 |
+| `cocktail_good` | -0.010 | +0.311 | +0.237 | +0.316 | +18 / +21 |
+| `cocktail_around` | +0.003 | +0.061 | +0.152 | +0.109 | 0 / +3 |
+| `cocktail_turns` | -0.066 | +0.229 | +0.238 | +0.244 | +8 / +7 |
+
+The last column is the change in percentage points. Each stratum has only a few hundred words, so differences of a few points mean nothing.
+
+- **The gain is real, but smaller than HASPI says** (§7.5). O2 is no longer a ceiling for HASPI. It still is one for words.
+- **One competing voice is where B6 helps, not a busy table.** In `cocktail_around` it gains little by HASPI and almost nothing in words. In quiet, HASPI reports a gain and the words show none.
+- **B6 does more than CROS.** It also plays a cleaned copy of the good side, so part of its gain is ordinary noise reduction.
+- **It needs its own microphones, but not badly.** On the seven older strata with the microphones at the ears, which it never heard in training, mean delta falls from +0.221 to +0.171 and harm rises from 1% to 7%. Still, training and scoring share one simulator, so real glasses may cost it more.
 
 **Decided from the first results, 2026-12-22:**
 
@@ -623,13 +681,18 @@ Return short, useful text: compiler errors, the gate that failed, per-stratum de
 
 Allowed to search but not told to, the model never did, in 4 iterations out of 4. So islands 0 and 1 must read a source before writing code, and islands 2 and 3 may choose. That also shows whether research pays. A call with research costs about $0.17 and 77 s, against $0.10 and 53 s without, so 200 iterations come to about $27 at list prices.
 
-**Neural networks, planned for M5c.** The rules allow them today, but nothing useful fits: weights must be typed into 20,000 characters of source, and there is nothing to train them with. Needed:
+**Neural networks, done in M5c.** Weights go in a file next to the candidate (§6.2). B6 is the first program to use one:
 
-- **A weights file** next to the candidate, built in as a constant table. The 128 KiB limit stays, which is about 130,000 weights of 8 bits.
-- **Separate training speech.** All 1.4 hours here belong to scoring splits. LibriSpeech `train-clean-100` is about 100 hours and 6 GB, with the same license and none of the same talkers. Add a `train` split that no score ever uses.
-- **A training script** that mixes scenes on the fly and learns a gain for each frequency band from both microphones. HASPI can't be trained on directly, so train toward the ideal mask and let HASPI judge.
-- **No lookahead.** The network only sets gains for a filter bank, so the sound itself isn't delayed by its frames.
-- **A compute check.** The Teensy allows about 300,000 cycles per block. Counting real instructions matters more here than for filters.
+- **What it hears:** every 4 ms, the last 32 ms of both microphones, as the level of 48 bands on either side and how alike the two sides are in each band. Sound from straight ahead is nearly the same on both sides, so this holds the direction.
+- **What it is:** a recurrent network (GRU) with 112 units, 108,000 weights of 8 bits.
+- **What it sets:** a gain from -40 to +12 dB for each band **and each microphone**. With perfect gains, this path gains +0.19 on 44 `select` scenes using both microphones, against +0.12 with the deaf side alone, which was tried with gains 4 ms sooner.
+- **How it plays:** the gains become two minimum-phase filters of 128 taps. The delay gate measures 2 samples.
+- **Timing:** gains take effect 8 ms after the sound they come from. The work in between is spread over four blocks, about 185,000 instructions each on average on the development computer. Waiting 4 ms less would gain about 0.02.
+
+**Training.** `train.py` mixes new scenes for every step from 2,200 simulated rooms and 250 talkers of `train-clean-100`, none of whom is in a scoring split. Everything up to the ear is included: microphones, network, speaker, limiter and the open ear. The network never sees an ideal mask. It learns from the sound at the ear:
+
+1. 5,000 steps toward the measure behind STOI: 53 minutes on the M2's GPU.
+2. 4,000 steps toward STOI's measure plus twice an approximation of HASPI that has a gradient (`soft_haspi.py`): 2 hours. The approximation ranks improvements like HASPI, with a rank correlation of 0.75 to 0.8. STOI's measure manages 0.5 to 0.7.
 
 **GPU: use it for training, not for scoring.** Measured 2026-12-23 on the M2's 10-core GPU, with PyTorch 2.16.0:
 
@@ -641,13 +704,16 @@ Allowed to search but not told to, the model never did, in 4 iterations out of 4
 | HASPI | not tried | stay on the CPU |
 | Rendering scored scenes | not tried | stay on the CPU; it runs once and is cached |
 
+- B6 is a GRU all the same, because a convolution would need more than the 64 KiB of state to remember as long.
 - At that speed, one pass over 100 hours of speech takes about 1.5 minutes on the GPU and 4 on the CPU, before mixing and loading. The CPU figures are rough, because another job was running.
 - **Why not HASPI:** its time is spread over many small steps, the largest being filters that work through the sound one sample at a time. It also uses 64-bit numbers, which Apple's GPU doesn't support, so scores would change and every baseline would need rescoring. Spreading scenes across CPU cores already works.
 - The training script takes `--device cpu`, `mps` or `cuda`, and picks a GPU if there is one. Nothing may *need* a GPU: CI and scoring run without one.
-- PyTorch goes in its own `train` dependency group, so that scoring doesn't install it.
+- PyTorch needs no dependency group of its own, because `pyclarity` already brings it in.
 - **GPU training may not repeat exactly.** Save the weights, their hash, the seed and the settings. The *score* of a saved weights file must still be reproducible (§2), and it is, because the candidate runs as Rust on the CPU.
 
-First train one network by hand, as baseline **B6**. If it beats silence, use it as a seed and let evolution change the program around it. Only then consider letting evolution change the training itself, which would add minutes to hours per iteration.
+**Decided 2026-12-23: B6 will be an evolution seed** (results in §8). Its weights stay fixed during a run, and evolution changes the program around them. Every program in a run can read them. Letting evolution change the training itself would add hours per iteration, so not yet.
+
+B6's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the Halo's microphones are measured.
 
 ---
 
@@ -735,10 +801,12 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 **M5c: A learned baseline**
 - Weights file, training split, training script that can use a GPU, and B6 (§9.6)
 - *Done when:* B6 is scored on every stratum, and using it as an evolution seed is decided yes or no
+- **Done 2026-12-23: yes, B6 will be a seed.** Results are in §8, the method in §9.6
 
 **M5d: Long evolution run**
 - 200 iterations, on the fitness decided in M5b, with web research on
-- Choose the starting programs first. B4 counts as almost silent and now scores 0.07 (§7.3), so it is a poor start for an island; the pilot's band-by-band programs or B6 may be better
+- Choose the starting programs first. B6 is one. B4 counts as almost silent and scores 0.07 (§7.3), so it is a poor start for an island; one of the pilot's band-by-band programs may be better
+- Settle how the recognizer is used (§7.5) and how delay is measured for silent programs (§13 question 8)
 - *Done when:* the run finishes within budget, and its best program is scored on every stratum, cocktail-party ones included
 
 **M5e: Moving scenes and obstacles**

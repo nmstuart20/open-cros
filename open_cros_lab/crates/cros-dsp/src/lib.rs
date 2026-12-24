@@ -96,12 +96,71 @@ impl NoiseFloor {
     }
 }
 
+/// Fourier transform of `N` complex numbers, in place. `N` must be a power of two.
+///
+/// Two real signals fit into one transform, as its real and imaginary parts. Make it a
+/// `const`, so that its table doesn't count as state.
+pub struct Fft<const N: usize> {
+    /// cos and sin of 2 pi k / N in turn, for k below N / 2.
+    table: [f32; N],
+}
+
+impl<const N: usize> Fft<N> {
+    #[allow(clippy::new_without_default)]
+    pub const fn new() -> Self {
+        assert!(N.is_power_of_two() && N >= 2);
+        let mut table = [0.0; N];
+        let mut k = 0;
+        while k < N / 2 {
+            let (sin, cos) = sin_cos(2.0 * core::f64::consts::PI * k as f64 / N as f64);
+            table[2 * k] = cos as f32;
+            table[2 * k + 1] = sin as f32;
+            k += 1;
+        }
+        Self { table }
+    }
+
+    pub fn forward(&self, re: &mut [f32; N], im: &mut [f32; N]) {
+        let shift = usize::BITS - N.trailing_zeros();
+        for i in 0..N {
+            let j = i.reverse_bits() >> shift;
+            if i < j {
+                re.swap(i, j);
+                im.swap(i, j);
+            }
+        }
+        let mut half = 1;
+        while half < N {
+            for k in 0..half {
+                let turn = k * (N / half);
+                let (cos, sin) = (self.table[turn], self.table[turn + 1]);
+                for a in (k..N).step_by(2 * half) {
+                    let b = a + half;
+                    let x = re[b] * cos + im[b] * sin;
+                    let y = im[b] * cos - re[b] * sin;
+                    (re[b], im[b]) = (re[a] - x, im[a] - y);
+                    (re[a], im[a]) = (re[a] + x, im[a] + y);
+                }
+            }
+            half *= 2;
+        }
+    }
+
+    /// Undoes `forward`.
+    pub fn inverse(&self, re: &mut [f32; N], im: &mut [f32; N]) {
+        self.forward(im, re);
+        for x in re.iter_mut().chain(im) {
+            *x /= N as f32;
+        }
+    }
+}
+
 const fn angle(cutoff_hz: f32) -> f64 {
     2.0 * core::f64::consts::PI * cutoff_hz as f64 / FS as f64
 }
 
-/// Series for angles from 0 to pi. The library versions are not `const`.
-const fn sin_cos(x: f64) -> (f64, f64) {
+/// `(sin, cos)` for angles from 0 to pi, for tables. The library versions are not `const`.
+pub const fn sin_cos(x: f64) -> (f64, f64) {
     let (mut sin, mut cos) = (0.0, 0.0);
     let mut term = 1.0; // x^n / n!, with the sign of the series
     let mut n = 0;
@@ -141,6 +200,33 @@ mod tests {
             let (sin, cos) = sin_cos(x);
             assert!((sin - libm::sin(x)).abs() < 1e-12);
             assert!((cos - libm::cos(x)).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn fft_matches_the_definition_and_its_inverse() {
+        const N: usize = 64;
+        const FFT: Fft<N> = Fft::new();
+        let signal = |step: usize| -> [f32; N] {
+            core::array::from_fn(|n| (n * step % 17) as f32 / 17.0 - 0.4)
+        };
+        let (a, b) = (signal(5), signal(11));
+        let (mut re, mut im) = (a, b);
+        FFT.forward(&mut re, &mut im);
+        for k in 0..N {
+            let (mut x, mut y) = (0.0, 0.0);
+            for n in 0..N {
+                let turn = -2.0 * core::f64::consts::PI * (k * n % N) as f64 / N as f64;
+                let (sin, cos) = (libm::sin(turn), libm::cos(turn));
+                x += f64::from(a[n]) * cos - f64::from(b[n]) * sin;
+                y += f64::from(a[n]) * sin + f64::from(b[n]) * cos;
+            }
+            assert!((f64::from(re[k]) - x).abs() < 1e-5);
+            assert!((f64::from(im[k]) - y).abs() < 1e-5);
+        }
+        FFT.inverse(&mut re, &mut im);
+        for n in 0..N {
+            assert!((re[n] - a[n]).abs() < 1e-6 && (im[n] - b[n]).abs() < 1e-6);
         }
     }
 

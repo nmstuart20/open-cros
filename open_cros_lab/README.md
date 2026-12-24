@@ -1,8 +1,9 @@
 # open-cros-sim
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
-has the design and milestones. **Status: M5b**: candidates can be checked, run
-through rendered scenes, scored, tuned by ordinary search, and evolved by a language model.
+has the design and milestones. **Status: M5c**: candidates can be checked, run
+through rendered scenes, scored, tuned by ordinary search, trained, and evolved by a
+language model.
 
 | Path | Contents |
 | --- | --- |
@@ -14,7 +15,7 @@ through rendered scenes, scored, tuned by ordinary search, and evolved by a lang
 | `evolve/` | Settings and instructions for evolution |
 | `candidates/` | Baselines, later used as evolution seeds |
 | `scenes/` | Development scene templates, one per stratum |
-| `python/` | Renderer, scorer, tuner, evolution and recording importer |
+| `python/` | Renderer, scorer, tuner, network training, evolution and recording importer |
 | `assets/` | Head-response file. Sources and licenses: [DATA_LICENSES.md](DATA_LICENSES.md) |
 | `data/`, `cache/` | Recordings and rendered scenes, not in git |
 
@@ -39,6 +40,10 @@ could not run. It stops at the first of these to fail:
 | `output` | NaN, or anything outside ±1.0 |
 | `delay` | More than 32 samples of added delay, in steady noise or in noise that comes and goes like syllables, or output unrelated to either microphone |
 | `compute` | Anything too slow to count its instructions in 10 s (sandbox only) |
+
+**Weights:** if `name.weights` lies next to `name.rs`, the candidate can read it as
+`crate::WEIGHTS`, a constant slice of bytes. It counts as constant tables. Its layout is up
+to the candidate.
 
 The gate runs the candidate. Without `--sandbox`, only use it on code you would be
 willing to run yourself.
@@ -195,7 +200,7 @@ that run on and off (O1). `oracle` makes the rough ceiling for filtering (O2).
 ### First results
 
 HASPI improvement over no device on 352 `screen` scenes, 32 per stratum, with normal
-hearing and the glasses microphones. Only B4 is tuned. The full table comes from `crosim report`.
+hearing and the glasses microphones. B4 is tuned and B6 is trained. The full table comes from `crosim report`.
 
 | | J | Mean | Harmed | Best stratum | Worst stratum |
 | --- | --- | --- | --- | --- | --- |
@@ -204,13 +209,36 @@ hearing and the glasses microphones. Only B4 is tuned. The full table comes from
 | B3 gate | -0.136 | -0.018 | 29% | `deaf_noise_good` +0.093 | `good_noise_deaf` -0.107 |
 | B4 tuned gate | -0.003 | -0.000 | 0% | | |
 | B5 band gate | -0.144 | -0.017 | 28% | `deaf_noise_good` +0.096 | `good_noise_deaf` -0.096 |
+| **B6 network** | **+0.207** | **+0.217** | 1% | `deaf_noise_good` +0.398 | `cocktail_around` +0.061 |
 | O1 ideal switch | +0.033 | +0.033 | 0% | `deaf_noise_good` +0.102 | `good_noise_deaf` +0.002 |
 | O2 ideal mask, +12 dB | +0.147 | +0.200 | 6% | `deaf_noise_good` +0.409 | `front_quiet` -0.015 |
 
 Plain CROS helps in `deaf_quiet` by +0.052 (95% interval +0.004 to +0.104). With rival
-talkers, no real baseline helps by more than 0.03 (SPEC §4.6).
+talkers, no baseline but B6 helps by more than 0.03 (SPEC §4.6).
 
 ![Change in HASPI in each situation for plain CROS, the tuned gate and ideal filtering](reports/headroom.svg)
+
+### Is HASPI right?
+
+Partly. A speech recognizer that nothing here was trained on agrees that B6 helps, but it
+sees far more room above B6 than HASPI does. The last part of B6's training doubled its HASPI
+gain without adding any words (SPEC §7.5):
+
+| | HASPI, mean | Words right on `screen` | Change, 95% interval |
+| --- | --- | --- | --- |
+| No device | 0 | 23.6% | |
+| B2 plain CROS | -0.022 | 21.9% | -3.8 to +0.3 points |
+| B6 network | +0.217 | 33.0% | +6.8 to +12.1 points |
+| O2 ideal mask | +0.200 | 50.6% | +23.5 to +30.7 points |
+
+```sh
+cd python
+uv run --script recognize.py ../cache/screen.jsonl ../cache/runs/screen \
+    unaided b2_plain_cros b6_network o2_ideal_mask
+```
+
+This downloads the recognizer (460 MB) once and then runs on this computer. It takes about
+0.4 s per file on a laptop's GPU. The first run named is the one others are compared with.
 
 ## Tuning and headroom
 
@@ -251,6 +279,38 @@ little head shadow.
 
 With the talker on the deaf side, the benefit is steady for device delays from 1 to 10 ms
 and mostly gone at 0 ms (`--device-delay`), where the open ear and the copy partly cancel.
+
+## Training a network
+
+B6 is a small recurrent network that sets the gain of 48 frequency bands for both
+microphones, 250 times a second. Its weights come from data for non-commercial use, so they
+aren't in git, and training takes a few hours on a laptop's GPU. Download
+`train-clean-100.tar.gz` (6 GB) from https://www.openslr.org/12/, unpack it, then:
+
+```sh
+cd python
+uv run import_librispeech.py path/to/LibriSpeech ../data/train --subset train-clean-100
+cd ..
+target/release/crosim gen scenes/*.toml --split train --count 2200 \
+  --sources data/train/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
+  --mics data/glasses.sofa --out cache/train.jsonl
+cd python
+uv run responses.py ../cache/train.jsonl ../data/train/responses
+uv run train.py ../data/train ../cache/train/first --haspi-weight 0 --batch 32
+uv run train.py ../data/train ../cache/train/second --start ../cache/train/first/network.pt \
+    --steps 4000 --rate 1e-3 --seed 2
+cp ../cache/train/second/b6_network.weights ../candidates/
+```
+
+| File | What it does |
+| --- | --- |
+| `responses.py` | Computes how 2,200 rooms sound, so that training can put new speech in them |
+| `network.py` | The network and its filters, exactly as `candidates/b6_network.rs` runs them |
+| `soft_haspi.py` | An approximation of HASPI that has a gradient |
+| `train.py` | Mixes new scenes for every step, and learns |
+
+A GPU is used if there is one, but none is needed. A run on a GPU may not repeat exactly.
+The score of a saved weights file does.
 
 ## Evolution
 

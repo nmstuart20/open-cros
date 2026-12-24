@@ -26,6 +26,8 @@ from bench import LAB, Bench, Rejected
 from claude_client import RUN_VARIABLE
 
 JOBS = 6
+# In the run folder, and empty in a run without one. Programs change, but this doesn't.
+WEIGHTS_NAME = "seed.weights"
 
 # Rule 2 in SPEC §1.
 HARM_LIMIT = 0.15
@@ -99,6 +101,7 @@ def bench(run, stage, work=None):
         crosim=run / "crosim",
         metrics=("haspi",),
         sandbox=True,
+        weights=(run / WEIGHTS_NAME).read_bytes(),
     )
 
 

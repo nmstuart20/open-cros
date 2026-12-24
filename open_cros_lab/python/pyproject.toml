@@ -18,6 +18,7 @@ dependencies = [
     "python-sofa==0.2.0",
     "scipy==1.18.1",
     "soundfile==0.14.0",
+    "torch==2.16.0",
 ]
 
 [dependency-groups]

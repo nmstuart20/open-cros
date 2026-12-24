@@ -1262,6 +1262,7 @@ dependencies = [
     { name = "python-sofa" },
     { name = "scipy" },
     { name = "soundfile" },
+    { name = "torch" },
 ]
 
 [package.dev-dependencies]
@@ -1284,6 +1285,7 @@ requires-dist = [
     { name = "python-sofa", specifier = "==0.2.0" },
     { name = "scipy", specifier = "==1.18.1" },
     { name = "soundfile", specifier = "==0.14.0" },
+    { name = "torch", specifier = "==2.16.0" },
 ]
 
 [package.metadata.requires-dev]

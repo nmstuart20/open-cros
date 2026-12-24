@@ -6,6 +6,7 @@ pub mod gate;
 pub mod host;
 pub mod lint;
 pub mod oracle;
+pub mod program;
 pub mod run;
 pub mod sandbox;
 pub mod scene;

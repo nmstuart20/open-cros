@@ -25,6 +25,8 @@ from bench import LAB, first_of_each_template
 from claude_client import BUDGET_VARIABLE, RUN_VARIABLE, ClaudeClient
 
 SEED = LAB / "candidates/b3_gate.rs"
+# From `train.py`, for all programs in the run. Not in git, so it may be missing.
+WEIGHTS = LAB / "candidates/b6_network.weights"
 
 # Left to itself the model never searched. These islands must, and the others may, so that
 # a run also shows whether research pays.
@@ -38,13 +40,29 @@ above and name the page's address in your answer.
 """
 
 
-def system_message():
+# Added if the run has weights.
+ABOUT_WEIGHTS = """
+# crate::WEIGHTS
+
+`crate::WEIGHTS` is a constant `&[u8]` of {bytes} bytes: the trained weights of a small
+recurrent network that sets the gain of 48 frequency bands for both mics. The program that
+uses it shows the layout. The weights are fixed, and so is the meaning of the network's
+inputs and outputs: change what they are and the weights are useless. What can change is
+everything around it, such as how gains are smoothed, limited, combined with other
+estimates or turned into filters. A program that doesn't use the weights needn't mention
+them. If it does, they count toward the 128 KiB of constants.
+"""
+
+
+def system_message(weights=b""):
     """The task, and the only two crates a candidate can build on."""
     text = (LAB / "evolve/system_message.md").read_text()
     for crate in ["cros-abi", "cros-dsp"]:
         source = (LAB / f"crates/{crate}/src/lib.rs").read_text()
         source = source.split("#[cfg(test)]")[0].strip()
         text += f"\n# {crate}\n\n```rust\n{source}\n```\n"
+    if weights:
+        text += ABOUT_WEIGHTS.format(bytes=len(weights))
     return text
 
 
@@ -53,6 +71,8 @@ def prepare(run):
     run.mkdir(parents=True)
     # A copy, so that rebuilding crosim can't change the rules halfway.
     shutil.copy2(LAB / "target/release/crosim", run / "crosim")
+    weights = WEIGHTS.read_bytes() if WEIGHTS.exists() else b""
+    (run / evaluator.WEIGHTS_NAME).write_bytes(weights)
     # Before anything is bought: the sandbox works and matches this crosim.
     gate = [run / "crosim", "gate", "--sandbox", SEED]
     subprocess.run(gate, check=True)
@@ -66,10 +86,10 @@ def prepare(run):
         evaluator.bench(run, stage).prepare()
 
 
-def configure(iterations):
+def configure(iterations, weights=b""):
     config = load_config(LAB / "evolve/config.yaml")
     config.max_iterations = iterations
-    message = system_message()
+    message = system_message(weights)
     config.prompt.system_message = message
     config.prompt.island_system_messages = [message + RESEARCH] * RESEARCH_ISLANDS
     for model in config.llm.models + config.llm.evaluator_models:
@@ -143,7 +163,7 @@ def main():
     controller = OpenEvolve(
         initial_program_path=str(SEED),
         evaluation_file=str(LAB / "python/evaluator.py"),
-        config=configure(args.iterations),
+        config=configure(args.iterations, (run / evaluator.WEIGHTS_NAME).read_bytes()),
         output_dir=str(run),
     )
     asyncio.run(controller.run())

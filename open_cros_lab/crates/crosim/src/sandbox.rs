@@ -26,6 +26,7 @@ use crate::{
     catalog::sha256_hex,
     host::{self, TIMEOUT},
     process,
+    program::Program,
 };
 
 pub const IMAGE: &str = "localhost/open-cros-lab-sandbox";
@@ -55,6 +56,7 @@ fn fingerprint() -> String {
         include_bytes!("build.rs"),
         include_bytes!("host.rs"),
         include_bytes!("process.rs"),
+        include_bytes!("program.rs"),
         include_bytes!("sandbox.rs"),
     ];
     let hashes: Vec<String> = FILES.iter().map(|file| sha256_hex(file)).collect();
@@ -66,6 +68,7 @@ struct Hello {
     fingerprint: String,
 }
 
+/// Followed by one frame of weights.
 #[derive(Serialize, Deserialize)]
 struct BuildRequest {
     source: String,
@@ -156,7 +159,7 @@ pub struct Sandbox {
 impl Sandbox {
     /// Starts a container and builds the candidate in it. Lint first. `timeout` applies
     /// to each of the two builds.
-    pub fn start(source: &str, timeout: Duration) -> Result<Self, Failure> {
+    pub fn start(program: &Program, timeout: Duration) -> Result<Self, Failure> {
         let mut child = process::spawn(
             container()
                 .arg(IMAGE)
@@ -175,8 +178,9 @@ impl Sandbox {
                 hello.fingerprint == fingerprint(),
                 "the sandbox image is out of date; run {REBUILD}"
             );
-            let source = source.into();
+            let source = program.source.clone();
             write_json(&mut requests, &BuildRequest { source, timeout })?;
+            write_frame(&mut requests, &program.weights)?;
             requests.flush()?;
             read_json(&mut replies)
         };
@@ -302,7 +306,8 @@ pub fn worker() -> Result<()> {
     }
 
     let BuildRequest { source, timeout } = read_json(&mut requests)?;
-    let built = build(&source, timeout);
+    let weights = read_frame(&mut requests)?;
+    let built = build(&Program { source, weights }, timeout);
     let (outcome, built) = match built {
         Ok(built) => (Outcome::Ok(built.sizes), Some(built)),
         Err(failure) => (Outcome::from(Err(failure)), None),

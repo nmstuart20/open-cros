@@ -4,11 +4,14 @@
 | --- | --- | --- | --- |
 | MIT KEMAR, normal pinna | Head responses | Free to use, authors must be cited | Yes, `assets/mit_kemar_normal_pinna.sofa` |
 | LibriSpeech `dev-clean` | Development speech and babble | CC BY 4.0 | No, download it (see the README) |
+| LibriSpeech `train-clean-100` | Training networks, never scoring | CC BY 4.0 | No, download it (see the README) |
 | EasyCom `Device_ATFs_v2.h5` | Microphone responses on glasses | **CC BY-NC 4.0, non-commercial only** | No, download it (see the README) |
 
 KEMAR and LibriSpeech allow commercial use with credit. **EasyCom doesn't.** Before anything
 commercial, replace it with measurements of your own glasses (SPEC §5.1, `halo_measured`) and
-get advice on whether programs tuned with it are affected.
+get advice on whether programs tuned with it are affected. The clearest case is a network
+trained with it: `candidates/b6_network.weights` stays out of git, and has to be trained
+again on your own measurements.
 
 ## MIT KEMAR
 
@@ -41,6 +44,8 @@ get advice on whether programs tuned with it are affected.
   based on public domain audio books", ICASSP 2015.
 - Home: https://www.openslr.org/12/
 - `dev-clean.tar.gz`, MD5 `42e2234ba48799c1f50f24a7926300a1`
+- `train-clean-100.tar.gz`, MD5 `2a93770f6d5c6c964bc36631d331a522`. It shares no talker with
+  `dev-clean`.
 - Changes made: `python/import_librispeech.py` converts utterances to 16-bit WAV and
   mixes talkers into babble. It also measures the pitch of each voice. It always gives the
   same files, and every scene manifest holds the SHA-256 of each recording it uses.

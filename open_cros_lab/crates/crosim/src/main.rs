@@ -14,6 +14,7 @@ use crosim::{
     device::FIXED_DELAY,
     fitness::{Scores, report, report_json},
     gate::{self, Place},
+    program::Program,
     run::{Device, load_manifests, load_scenes, run},
     sandbox,
     scene::{self, Inputs, Manifest},
@@ -37,6 +38,9 @@ enum Command {
     /// Check that a candidate follows every rule: source, build, size, output and
     /// delay. Exits 0 on pass, 1 if the candidate is rejected and 2 if the check
     /// could not run.
+    ///
+    /// If `name.weights` lies next to `name.rs`, the candidate gets it as
+    /// `crate::WEIGHTS`.
     ///
     /// This compiles the candidate and runs it. Use `--sandbox` for code from others.
     Gate {
@@ -194,13 +198,12 @@ fn main() -> ExitCode {
 }
 
 fn check(candidate: &Path, place: &PlaceArgs) -> Result<gate::Passed, Failure> {
-    let source = fs::read_to_string(candidate)
-        .with_context(|| format!("candidate {}", candidate.display()))?;
+    let program = Program::load(candidate)?;
     let place = match place.sandbox {
         true => Place::Sandbox,
         false => Place::Here,
     };
-    let passed = gate::check(&source, place)?;
+    let passed = gate::check(&program, place)?;
     let facts = &passed.facts;
     let delay = match facts.delay {
         Some(samples) => format!("{samples} samples of delay"),

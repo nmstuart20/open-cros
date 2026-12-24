@@ -3,3 +3,5 @@ data/
 cache/
 .venv/
 *.audiogram.json
+# Learned from data that is for non-commercial use only (DATA_LICENSES.md)
+*.weights

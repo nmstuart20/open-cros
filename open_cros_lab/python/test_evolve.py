@@ -126,6 +126,23 @@ def test_the_prompt_has_the_task_and_both_crates():
     assert str(LAB) not in text
 
 
+def test_the_prompt_mentions_weights_only_if_there_are_any():
+    assert "crate::WEIGHTS` is a constant" not in evolve.system_message()
+    text = evolve.configure(1, bytes(1234)).prompt.island_system_messages[0]
+    assert "`&[u8]` of 1234 bytes" in text
+
+
+def test_candidates_get_the_weights_of_the_run(tmp_path):
+    (tmp_path / evaluator.WEIGHTS_NAME).write_bytes(b"learned")
+    work = tmp_path / "work"
+    work.mkdir()
+    bench = evaluator.bench(tmp_path, evaluator.STAGES[0], work)
+    bench.crosim = "false"  # stops right after the files are written
+    with pytest.raises(evaluator.Rejected):
+        bench.evaluate("run", "fn main() {}")
+    assert (work / "run.weights").read_bytes() == b"learned"
+
+
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     """A client whose `claude` is a script that answers with `answer.json`."""

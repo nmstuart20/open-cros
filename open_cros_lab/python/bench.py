@@ -34,6 +34,8 @@ class Bench:
     crosim: Path
     metrics: tuple = tuple(METRICS)
     sandbox: bool = False
+    # What every candidate sees as `crate::WEIGHTS`.
+    weights: bytes = b""
 
     @property
     def unaided(self):
@@ -48,6 +50,7 @@ class Bench:
         """Returns the metrics from `crosim report` and what the gate measured."""
         candidate = self.work / f"{name}.rs"
         candidate.write_text(source)
+        candidate.with_suffix(".weights").write_bytes(self.weights)
         run = self.work / name
         place = ["--sandbox"] if self.sandbox else []
         self._crosim("run", candidate, *place, *self._scene_args(run))

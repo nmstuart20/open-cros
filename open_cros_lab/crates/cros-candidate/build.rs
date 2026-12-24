@@ -1,9 +1,14 @@
-//! Copies the candidate named by `CROS_CANDIDATE` to where `lib.rs` includes it.
+//! Copies the candidate named by `CROS_CANDIDATE`, and its weights named by
+//! `CROS_WEIGHTS`, to where `lib.rs` includes them.
 
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 fn main() {
     println!("cargo::rerun-if-env-changed=CROS_CANDIDATE");
+    println!("cargo::rerun-if-env-changed=CROS_WEIGHTS");
 
     let source = env::var_os("CROS_CANDIDATE")
         .map(PathBuf::from)
@@ -11,10 +16,23 @@ fn main() {
             PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
                 .join("../../candidates/b2_plain_cros.rs")
         });
-    println!("cargo::rerun-if-changed={}", source.display());
+    fs::write(output("candidate.rs"), read(&source)).unwrap();
 
-    let dest = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("candidate.rs");
-    if let Err(e) = fs::copy(&source, dest) {
-        panic!("cannot read candidate {}: {e}", source.display());
+    let weights = match env::var_os("CROS_WEIGHTS") {
+        Some(path) => read(Path::new(&path)),
+        None => Vec::new(),
+    };
+    fs::write(output("candidate.weights"), weights).unwrap();
+}
+
+fn output(name: &str) -> PathBuf {
+    PathBuf::from(env::var_os("OUT_DIR").unwrap()).join(name)
+}
+
+fn read(path: &Path) -> Vec<u8> {
+    println!("cargo::rerun-if-changed={}", path.display());
+    match fs::read(path) {
+        Ok(contents) => contents,
+        Err(e) => panic!("cannot read {}: {e}", path.display()),
     }
 }

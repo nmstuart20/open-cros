@@ -14,7 +14,7 @@ use object::{Object, ObjectSection, SectionFlags, elf};
 use serde::{Deserialize, Serialize};
 use tempfile::{NamedTempFile, TempPath};
 
-use crate::{Failure, process};
+use crate::{Failure, process, program::Program};
 
 const TARGET: &str = "thumbv7em-none-eabihf";
 /// Builds that can run at once, each in its own folder.
@@ -40,12 +40,12 @@ pub struct Sizes {
     pub state: u64,
 }
 
-/// Compiles `source` for this computer and for the target, without linting it.
+/// Compiles a candidate for this computer and for the target, without linting it.
 /// Lint first.
 ///
-/// Takes text rather than a path so that what was linted is what gets built.
+/// Takes its contents rather than a path so that what was linted is what gets built.
 /// `timeout` applies to each of the two builds.
-pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
+pub fn build(program: &Program, timeout: Duration) -> Result<Built, Failure> {
     let workspace = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).canonicalize()?;
     // Every candidate in a folder builds to the same path, so the lock is held until
     // ours has been copied out.
@@ -53,10 +53,15 @@ pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
         .map_or_else(|| workspace.join("target/gate"), PathBuf::from);
     let (target_dir, _lock) = lock_slot(&root)?;
 
-    let staged = tempfile::Builder::new()
-        .suffix(".rs")
-        .tempfile_in(&target_dir)?;
-    fs::write(staged.path(), source)?;
+    let stage = |suffix: &str, contents: &[u8]| -> io::Result<NamedTempFile> {
+        let file = tempfile::Builder::new()
+            .suffix(suffix)
+            .tempfile_in(&target_dir)?;
+        fs::write(file.path(), contents)?;
+        Ok(file)
+    };
+    let source = stage(".rs", program.source.as_bytes())?;
+    let weights = stage(".weights", &program.weights)?;
 
     let cargo = |args: &[&str]| -> Result<(), Failure> {
         let mut child = process::spawn(
@@ -66,7 +71,8 @@ pub fn build(source: &str, timeout: Duration) -> Result<Built, Failure> {
                 .args(args)
                 .arg("--target-dir")
                 .arg(&target_dir)
-                .env("CROS_CANDIDATE", staged.path())
+                .env("CROS_CANDIDATE", source.path())
+                .env("CROS_WEIGHTS", weights.path())
                 .current_dir(&workspace)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())

@@ -10,6 +10,7 @@ use std::{fs, path::Path, time::Duration};
 use crosim::{
     Failure,
     gate::{Place, check},
+    program::Program,
     sandbox::{IMAGE, Sandbox, container},
 };
 
@@ -66,8 +67,8 @@ fn baselines_sound_the_same_in_the_sandbox() {
         "b5_band_gate.rs",
     ] {
         let source = candidate(name);
-        let here = check(&source, Place::Here).unwrap();
-        let there = check(&source, Place::Sandbox).unwrap();
+        let here = check(&source.as_str().into(), Place::Here).unwrap();
+        let there = check(&source.as_str().into(), Place::Sandbox).unwrap();
         assert_eq!(here.facts.delay, there.facts.delay, "{name}");
         assert_eq!(here.facts.sizes, there.facts.sizes, "{name}");
         assert!(there.facts.instructions_per_block.unwrap() > 0, "{name}");
@@ -85,6 +86,22 @@ fn baselines_sound_the_same_in_the_sandbox() {
 
 #[test]
 #[ignore = "needs the sandbox image"]
+fn weights_arrive_in_the_sandbox() {
+    let mut program = Program::from(
+        processing(
+            "y.fill(f32::from_le_bytes([
+                 crate::WEIGHTS[0], crate::WEIGHTS[1], crate::WEIGHTS[2], crate::WEIGHTS[3],
+             ]));",
+        )
+        .as_str(),
+    );
+    program.weights = 0.25f32.to_le_bytes().to_vec();
+    let sandbox = Sandbox::start(&program, LIMIT).unwrap();
+    assert_eq!(sandbox.play(&[0.0; 16], &[0.0; 16]).unwrap(), [0.25; 16]);
+}
+
+#[test]
+#[ignore = "needs the sandbox image"]
 fn files_on_this_computer_do_not_exist_inside() {
     // Straight to the build: the lint would stop this first.
     let file = tempfile::NamedTempFile::new().unwrap();
@@ -93,7 +110,11 @@ fn files_on_this_computer_do_not_exist_inside() {
         candidate("b2_plain_cros.rs"),
         file.path()
     );
-    assert_rejected(Sandbox::start(&source, LIMIT), "build", "couldn't read");
+    assert_rejected(
+        Sandbox::start(&source.as_str().into(), LIMIT),
+        "build",
+        "couldn't read",
+    );
 }
 
 #[test]
@@ -132,18 +153,22 @@ fn compiling_forever_or_without_bound_is_a_rejection() {
         "#[allow(long_running_const_eval)] pub const N: u32 = { let mut n = 0u32; loop { n ^= 1; } };",
     );
     let short = Duration::from_secs(5);
-    assert_rejected(Sandbox::start(&endless, short), "build", "did not finish");
+    assert_rejected(
+        Sandbox::start(&endless.as_str().into(), short),
+        "build",
+        "did not finish",
+    );
 
     // 3 GiB in a container with 1.5.
     let huge =
         with("const BIG: [u8; 3 << 30] = [1; 3 << 30]; pub const N: u8 = BIG[BIG[7] as usize];");
-    assert_rejected(Sandbox::start(&huge, LIMIT), "build", "");
+    assert_rejected(Sandbox::start(&huge.as_str().into(), LIMIT), "build", "");
 }
 
 #[test]
 #[ignore = "needs the sandbox image"]
 fn bad_behavior_is_a_rejection_and_not_an_error() {
-    let check = |body: &str| check(&processing(body), Place::Sandbox);
+    let check = |body: &str| check(&processing(body).as_str().into(), Place::Sandbox);
     assert_rejected(check("y.fill(f32::NAN);"), "output", "NaN");
     assert_rejected(check("y.fill(1.001);"), "output", "outside");
     assert_rejected(check("panic!(\"on purpose\")"), "run", "on purpose");
@@ -167,7 +192,7 @@ fn bad_behavior_is_a_rejection_and_not_an_error() {
 fn one_crash_does_not_stop_the_other_signals() {
     // Crashes only on loud input, while other threads play quiet input.
     let source = processing("assert!(x.deaf[0] < 0.5, \"too loud\"); y.copy_from_slice(&x.deaf);");
-    let sandbox = Sandbox::start(&source, LIMIT).unwrap();
+    let sandbox = Sandbox::start(&source.as_str().into(), LIMIT).unwrap();
     std::thread::scope(|scope| {
         for level in [0.1, 0.9, 0.2, 0.9, 0.3, 0.9, 0.4, 0.1] {
             let sandbox = &sandbox;
