@@ -4,8 +4,16 @@
 
 #include "cros/limits.h"
 
+namespace {
+#ifdef CROS_PREVIEW_BUILD
+constexpr auto kStage = cros::GainStage::kPreviewOutput;
+#else
+constexpr auto kStage = cros::GainStage::kInput;
+#endif
+}  // namespace
+
 RouteStream::RouteStream()
-    : AudioStream(1, input_queue_), processor_(AUDIO_SAMPLE_RATE_EXACT) {}
+    : AudioStream(1, input_queue_), processor_(AUDIO_SAMPLE_RATE_EXACT, kStage) {}
 
 void RouteStream::update() {
   ++updates_;

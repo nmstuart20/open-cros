@@ -86,15 +86,18 @@ struct RouteStats {
 };
 
 // The complete route for one channel of 16-bit samples.
+enum class GainStage { kInput, kPreviewOutput };
+
 class RouteProcessor {
  public:
-  explicit RouteProcessor(float sample_rate_hz);
+  explicit RouteProcessor(float sample_rate_hz,
+                          GainStage stage = GainStage::kInput);
 
   // Clamped to [kCeilingDbfsMin, kCeilingDbfsMax].
   void setCeilingDbfs(float ceiling_dbfs);
   float ceilingDbfs() const { return ceiling_dbfs_; }
-  // Clamped to [kGainDbMin, kGainDbAbsMax]. muted ramps to silence within
-  // one block regardless of target.
+  // Normal input gain is bounded by the calibration limits. Preview
+  // attenuates after limiting. Mute reaches silence within one block.
   void setGain(float target_db, bool muted);
 
   void process(const int16_t* in, int16_t* out, std::size_t n);
@@ -104,6 +107,7 @@ class RouteProcessor {
   RouteStats takeStats();
 
  private:
+  const GainStage stage_;
   DcBlocker dc_;
   GainRamp ramp_;
   PeakLimiter limiter_;

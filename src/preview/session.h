@@ -6,8 +6,9 @@
 
 namespace preview {
 
-constexpr float kCeilingDbfs = -40.0f;
+constexpr float kCeilingDbfs = -39.0f;
 static_assert(kCeilingDbfs >= cros::kCeilingDbfsMin, "DSP would raise preview ceiling");
+static_assert(kCeilingDbfs <= -39.0f, "Exceeds bench preview peak limit");
 constexpr uint32_t kDurationMs = 30000;
 
 class Session {
@@ -33,7 +34,8 @@ class Session {
     if (!connected || now - started_ >= kDurationMs ||
         (!active && (!ready || playing_))) cancel();
     playing_ = enabled_ && active;
-    c.target_gain_db = 0.0f;
+    // Reuse the controller's hysteretic steps, offset so the top is unity.
+    c.target_gain_db = active ? c.target_gain_db - cros::kPreviewSpanDb : 0.0f;
     c.muted = !playing_;
     if (playing_) c.reason = cros::MuteReason::kNone;
     return c;

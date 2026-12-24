@@ -87,16 +87,26 @@ The output unmutes only by **deliberate enable**: the slider must rest at
 the bottom for 200 ms (that arms it) and then be raised. Boot, a watchdog
 reset, a serial mute, a slider fault, a codec fault and an audio stall all
 leave it muted until that happens, so a slider left up at power-up never
-unmutes. Pulling the slider down mutes; raising it again unmutes.
+unmutes. Pulling the slider down mutes. Preview also requires a fresh
+serial command for each run.
 
 ### Live bench preview
 
 Keep the EarPod on the bench, away from ears. Use the verified W3 attenuator.
 The digital limit cannot establish sound pressure or bound analog transients.
 The optional `preview` target ignores EEPROM and has no calibration commands.
-It sends the front mic to the right channel only. The slider switches between
-mute and 0 dB mic gain. Going higher adds no gain. The ramp takes about
-1.5 seconds and the limiter and hard clip use −40 dBFS.
+It sends the front mic to the right channel only. The preview adds
+8 dB of mic gain after DC removal and before limiting. The slider and
+`now` readings show attenuation relative to the limited signal. Above mute, the slider
+selects 19 levels from −36 to 0 dB in 2 dB steps after the limiter so loud
+inputs still respond to the slider. The limiter and final hard clip stay
+at −39 dBFS. Quiet inputs and background noise can be louder at every step.
+
+The ramp starts at −60 dB and rises at 12 dB/s (five seconds to maximum).
+Once the filtered slider changes steps, the DSP reaches a lower target
+within one 128-sample block (about 2.9 ms). Slider filtering and output
+buffering add delay. Watch the requested step and the current level
+(`now`) in the serial monitor. The limiter reads the mic even while muted.
 
 1. Disconnect the headphone plug, lower the slider and exit the monitor with
    Ctrl-C. Run `pio run -e preview -t upload`, then `pio device monitor -e preview`.

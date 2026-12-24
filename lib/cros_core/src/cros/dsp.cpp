@@ -96,9 +96,12 @@ void GainRamp::beginBlock(std::size_t n, float* start, float* step) {
 
 // ---------------------------------------------------------------------------
 
-RouteProcessor::RouteProcessor(float sample_rate_hz)
-    : dc_(kDcBlockCutoffHz, sample_rate_hz),
-      ramp_(kGainRiseDbPerS, kGainRampFloorDb, sample_rate_hz),
+RouteProcessor::RouteProcessor(float sample_rate_hz, GainStage stage)
+    : stage_(stage),
+      dc_(kDcBlockCutoffHz, sample_rate_hz),
+      ramp_(stage == GainStage::kPreviewOutput ? kPreviewRiseDbPerS
+                                              : kGainRiseDbPerS,
+            kGainRampFloorDb, sample_rate_hz),
       limiter_(dbToLinear(kCeilingDbfsMin), kLimiterReleaseMs, sample_rate_hz),
       ceiling_dbfs_(kCeilingDbfsMin),
       ceiling_lsb_(ceilingLsb(kCeilingDbfsMin)) {}
@@ -110,7 +113,10 @@ void RouteProcessor::setCeilingDbfs(float ceiling_dbfs) {
 }
 
 void RouteProcessor::setGain(float target_db, bool muted) {
-  ramp_.setTarget(clampf(target_db, kGainDbMin, kGainDbAbsMax), muted);
+  const float gain = stage_ == GainStage::kPreviewOutput
+                         ? clampf(target_db, -kPreviewSpanDb, 0.0f)
+                         : clampf(target_db, kGainDbMin, kGainDbAbsMax);
+  ramp_.setTarget(gain, muted);
 }
 
 void RouteProcessor::process(const int16_t* in, int16_t* out, std::size_t n) {
@@ -123,7 +129,10 @@ void RouteProcessor::process(const int16_t* in, int16_t* out, std::size_t n) {
     const float x = static_cast<float>(in[i]) * (1.0f / 32768.0f);
     const float d = dc_.process(x);
     const float gain = g + dg * static_cast<float>(i);
-    const float y = limiter_.process(d * gain);
+    // Keep slider reductions effective even when speech hits the limiter.
+    const float y = stage_ == GainStage::kPreviewOutput
+                        ? limiter_.process(d * kPreviewMicScale) * gain
+                        : limiter_.process(d * gain);
     if (limiter_.lastGain() < stats_.min_limiter_gain) {
       stats_.min_limiter_gain = limiter_.lastGain();
     }

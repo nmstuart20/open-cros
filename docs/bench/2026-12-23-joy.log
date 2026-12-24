@@ -1,0 +1,128 @@
+0.01 === Open CROS Phase 1 route ===
+0.01 target melody | git unknown
+0.01 board Teensy 4.1 | Teensyduino 162 | platform teensy 6.1.0 | framework-arduinoteensy 1.162.0 | toolchain 1.150201.0 | gcc 15.2.1 20251203
+0.01 audio 44100 Hz | AUDIO_BLOCK_SAMPLES 128 | AudioMemory 12
+0.01 mics I2S2 BCLK 4 | WS 3 | DATA 5 (pull-down) | clock pad drive 2/7 slow (0x00010)
+0.01 slots front = left (SEL->GND) | rear = right (SEL->3.3V)
+0.02 route melody -> DC block +20.0 Hz -> limiter -> slider attenuation -> hard clip -> codec RIGHT (left silent)
+0.02 codec SGTL5000 OK | headphone gain -6.0 dB | analog bypass off | line out muted
+0.02 BENCH PREVIEW ONLY | keep EarPod away from ears | EEPROM ignored
+0.02 slider -36 to 0 dB | rise 12 dB/s | -40 dBFS digital ceiling | acoustic level unknown
+0.02 slider down until ARMED, type melody start, then raise (30 s max)
+0.02 slider pin 24 (A10) | bottom = mute | raise after resting at the bottom to unmute
+0.02 watchdog RTWDOG 250 ms | last reset normal
+0.02 serial m = mute | s = status | h = help (Enter after each; serial cannot unmute or change gain)
+0.07 front       -24.4 dBFS | rear       -25.2 dBFS | missed 0
+0.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+0.32 PREVIEW locked | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 18/22 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+0.33 # preview enabled for 30 s, raise slider to play
+0.57 front       -24.7 dBFS | rear       -25.5 dBFS | missed 0
+0.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+1.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+1.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+1.32 PREVIEW enabled | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 1/27 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+1.58 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+1.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+2.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+2.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+2.32 PREVIEW enabled | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 6/24 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+2.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+2.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+3.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+3.33 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+3.33 PREVIEW enabled | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 16/21 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+3.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+3.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+4.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+4.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+4.32 # uptime 12 s | audio updates 4277 | audio mem max 4/12 | missed blocks 0 | cpu max 0.9%
+4.33 PREVIEW enabled | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 3/19 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+4.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+4.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+5.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+5.32 front       -24.8 dBFS | rear       -25.5 dBFS | missed 0
+5.32 PREVIEW enabled | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 3/23 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+5.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+5.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+6.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+6.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+6.32 PREVIEW enabled | ctl ARMED step 0/19 - dB now off | out MUTED (slider down) | slider 12/24 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+6.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+6.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+7.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+7.32 front       -24.9 dBFS | rear       -25.5 dBFS | missed 0
+7.32 PREVIEW enabled | ctl ACTIVE step 9/19 -20.0 dB now -54.6 dB | out ON (playing) | slider 1874/1760 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk silent clip 0
+7.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+7.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+8.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+8.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+8.32 PREVIEW enabled | ctl ACTIVE step 9/19 -20.0 dB now -42.6 dB | out ON (playing) | slider 1899/1893 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk silent clip 0
+8.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+8.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+9.07 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+9.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+9.32 PREVIEW enabled | ctl ACTIVE step 9/19 -20.0 dB now -30.6 dB | out ON (playing) | slider 1889/1896 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk silent clip 0
+9.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+9.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+10.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+10.32 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+10.32 PREVIEW enabled | ctl ACTIVE step 9/19 -20.0 dB now -20.0 dB | out ON (playing) | slider 1891/1890 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk silent clip 0
+10.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+10.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+11.07 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+11.32 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+11.32 PREVIEW enabled | ctl ACTIVE step 9/19 -20.0 dB now -20.0 dB | out ON (playing) | slider 1891/1898 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk silent clip 0
+11.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+11.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+12.07 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+12.32 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+12.32 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -15.2 dB | out ON (playing) | slider 2425/2422 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -56.5 dBFS clip 0
+12.58 front       -24.8 dBFS | rear       -25.5 dBFS | missed 0
+12.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+13.07 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+13.32 front       -24.9 dBFS | rear       -25.7 dBFS | missed 0
+13.33 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2425/2440 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+13.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+13.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+14.07 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+14.32 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+14.32 # uptime 22 s | audio updates 7722 | audio mem max 4/12 | missed blocks 0 | cpu max 4.1%
+14.33 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2456/2447 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+14.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+14.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+15.07 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+15.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+15.33 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2444/2442 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+15.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+15.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+16.07 front       -24.6 dBFS | rear       -25.4 dBFS | missed 0
+16.32 front       -24.7 dBFS | rear       -25.5 dBFS | missed 0
+16.32 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2445/2442 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+16.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+16.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+17.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+17.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+17.32 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2444/2443 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+17.57 front       -24.7 dBFS | rear       -25.6 dBFS | missed 0
+17.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+18.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+18.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+18.32 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2438/2443 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+18.57 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+18.82 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+19.07 front       -24.7 dBFS | rear       -25.4 dBFS | missed 0
+19.32 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+19.33 PREVIEW enabled | ctl ACTIVE step 12/19 -14.0 dB now -14.0 dB | out ON (playing) | slider 2446/2445 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp on | lim +0.0 dB | out pk -55.3 dBFS clip 0
+19.33 # preview cancelled, MUTED
+19.33 PREVIEW locked | ctl DISARMED step 0/19 - dB now -14.0 dB | out MUTED (pull slider down to arm) | slider 2446/2445 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+19.57 front       -24.8 dBFS | rear       -25.5 dBFS | missed 0
+19.82 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+20.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+20.32 front       -24.6 dBFS | rear       -25.4 dBFS | missed 0
+20.32 PREVIEW locked | ctl DISARMED step 0/19 - dB now off | out MUTED (pull slider down to arm) | slider 2444/2445 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+20.57 front       -24.9 dBFS | rear       -25.6 dBFS | missed 0
+20.82 front       -24.9 dBFS | rear       -25.7 dBFS | missed 0
+21.07 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+21.32 front       -24.8 dBFS | rear       -25.6 dBFS | missed 0
+21.33 PREVIEW locked | ctl DISARMED step 0/19 - dB now off | out MUTED (pull slider down to arm) | slider 2444/2448 | cal ignored ceil -40.0 dBFS max +0.0 dB | codec OK hp muted | lim +0.0 dB | out pk silent clip 0
+21.57 front       -24.9 dBFS | rear       -25.7 dBFS | missed 0

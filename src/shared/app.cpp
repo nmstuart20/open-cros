@@ -144,15 +144,25 @@ void printBanner() {
                 static_cast<unsigned long>(CORE_PIN4_PADCONFIG));
   Serial.println("slots front = left (SEL->GND) | rear = right (SEL->3.3V)");
   cros::formatSignedTenths(buf, sizeof(buf), cros::kDcBlockCutoffHz);
+#ifdef CROS_PREVIEW_BUILD
+  char mic_gain[16];
+  cros::formatSignedTenths(mic_gain, sizeof(mic_gain),
+                           cros::linearToDb(cros::kPreviewMicScale));
+  Serial.printf("route front -> DC block %s Hz -> mic gain %s dB -> limiter -> "
+                "slider attenuation -> hard clip -> codec RIGHT (left silent)\n",
+                buf, mic_gain);
+#else
   Serial.printf("route front -> DC block %s Hz -> slider gain -> limiter -> "
                 "hard clip -> codec RIGHT (left silent)\n", buf);
+#endif
   cros::formatSignedTenths(buf, sizeof(buf), cros::kCodecHpGainDb);
   Serial.printf("codec SGTL5000 %s | headphone gain %s dB | analog bypass "
                 "off | line out muted\n",
                 codec::ok() ? "OK" : "NOT FOUND (output stays muted)", buf);
 #ifdef CROS_PREVIEW_BUILD
   Serial.println("BENCH PREVIEW ONLY | keep EarPod away from ears | EEPROM ignored");
-  Serial.println("0 dB gain | -40 dBFS digital ceiling | acoustic level unknown");
+  cros::formatSignedTenths(buf, sizeof(buf), preview::kCeilingDbfs);
+  Serial.printf("slider -36 to 0 dB | rise 12 dB/s | %s dBFS digital ceiling | acoustic level unknown\n", buf);
   Serial.println("slider down until ARMED, type preview start, then raise (30 s max)");
 #else
   if (g_cal_status == cros::CalStatus::kOk) {
@@ -377,7 +387,8 @@ void setup(CommandHook extra_commands) {
 
 #ifdef CROS_PREVIEW_BUILD
   g_route.setCeilingDbfs(preview::kCeilingDbfs);
-  static cros::OutputController controller(cros::SliderConfig(), 0.0f, false);
+  static cros::OutputController controller(
+      cros::SliderConfig(), cros::kPreviewSpanDb, false);
 #else
   // Calibration: without a valid record the output never unmutes, and the
   // limiter keeps its most conservative ceiling.

@@ -39,8 +39,14 @@ constexpr float kDcBlockCutoffHz = 20.0f;
 // Limiter release (instant attack, zero lookahead).
 constexpr float kLimiterReleaseMs = 100.0f;
 
-// Gain increases ramp at this rate, starting from kGainRampFloorDb when the
-// output was silent. Decreases and mute take effect within one block.
+// Bench preview only. Boost the mic before limiting, then attenuate the
+// limited signal with the slider. Unity is still the top slider step.
+constexpr float kPreviewMicScale = 2.5118864f;  // +8 dB
+constexpr float kPreviewSpanDb = 36.0f;
+constexpr float kPreviewRiseDbPerS = 12.0f;
+
+// Normal gain increases start at kGainRampFloorDb after silence.
+// Decreases and mute take effect within one block.
 constexpr float kGainRiseDbPerS = 40.0f;
 constexpr float kGainRampFloorDb = -60.0f;
 

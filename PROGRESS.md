@@ -2,7 +2,7 @@
 
 What has been done against [PLAN.md](PLAN.md), newest state first. Update this file when a prompt lands, a bench check is run or the hardware changes.
 
-## Current state (2026-12-22)
+## Current state (2026-12-23)
 
 **Phase 1, bench.** Prompts 1 and 2 are implemented and host-tested. The Prompt 1 bench check passed on the SPH0645 mics. The W3 resistance checks and initial W4 slider and mute checks passed. Acoustic calibration remains pending. In the meantime the software for Prompts 3–6 and 9 can be written and host-tested.
 
@@ -37,6 +37,99 @@ Supporting work: the plan switched from a button to a slide pot for gain and mut
 | Self-fit and right-ear DIN baseline | Pending (Prompt 9, after the output ceilings pass) |
 
 ## Bench log
+
+### Preview gain and ceiling adjustment (2026-12-23)
+
+The builder preferred the +8 dB mic gain and −39 dBFS digital ceiling
+for the off-ear podcast test, describing playback as louder and clearer
+than the +6 dB run. Use this setting as the baseline for bench comparisons.
+All 77 host tests passed, including the new headroom check and full-scale
+peak bound of 367 counts. Normal, fixture and preview built. The Teensy
+reported the new preview settings and muted headphones after upload.
+The [off-ear +8 dB podcast run](docs/bench/2026-12-23-podcast-plus8.log)
+reached −39 dBFS in 12 of 17 full-gain readings. The final clip stage
+clamped 232 samples. No missed blocks were reported. The timeout muted
+the codec with the slider raised. Acoustic levels remain unmeasured.
+
+### Preview microphone gain (2026-12-23)
+
+The previous preview doubled the front mic signal (+6 dB) before limiting.
+The 19 slider steps, −40 dBFS ceiling and −6 dB codec setting are unchanged.
+All 76 host tests passed, including a quiet input check at every step.
+All three targets built. The flashed preview reported +6.0 dB mic gain,
+locked preview and muted headphones.
+
+The [off-ear podcast run with +6 dB](docs/bench/2026-12-23-podcast-plus6.log)
+at step 19/19 peaked at −42.8 dBFS, compared with −48.9 dBFS previously.
+No limiter reduction, hard clips or missed blocks were reported during
+playback. The timer muted the codec with the slider still raised.
+
+### Full-slider melody and podcast comparison (2026-12-23)
+
+The [melody](docs/bench/2026-12-23-joy-after-probe.log) peaked at −41.3 dBFS.
+After restoring preview, the [podcast repeat](docs/bench/2026-12-23-podcast-repeat.log)
+peaked at −48.9 dBFS. Both used step 19/19. The limiter reported no
+gain reduction during active podcast playback and no samples clipped.
+The timeout muted the codec with the slider still raised. The builder
+confirmed hearing both the melody and podcast before the gain increase.
+
+### Microphone check after melody retry (2026-12-23)
+
+The [close test](docs/bench/2026-12-23-tone-close.log) used the same
+two-tone diagnostic as December 22. Each mic captured 256 blocks in each
+of ten windows. Both bursts of each tone were detected. At 1033.6 and
+1722.7 Hz, median tone levels above silent baselines were 18.9 and 34.2 dB
+on the rear mic, and 21.2 and 37.9 dB on the front mic. These are relative
+measurements of the tones, not SPL or a recording of the earlier melody.
+
+In the [distance control](docs/bench/2026-12-23-tone-away.log), both mics
+again captured all ten windows. With the EarPod away, rear-mic levels
+relative to the silent baseline were +0.5 and −5.4 dB. Neither tone
+consistently rose above background. This supports acoustic output during
+the close test. The 19-step mic preview was restored and verified muted.
+
+### Melody with volume control (2026-12-23)
+
+The [right-channel melody](docs/bench/2026-12-23-joy.log) played at step
+12/19 (−14 dB) and peaked at −55.3 dBFS without digital clipping, 14 dB
+below the previous audible run. The builder could not hear the melody
+at this setting. The mic preview was restored and verified muted.
+
+The [full-slider repeat](docs/bench/2026-12-23-joy-full.log) reached
+19/19 and −41.3 dBFS with zero clips, matching the digital peak of the
+audible December 22 run. The builder could not hear this repeat.
+After an interrupted restore, a serial check showed the melody target
+still installed, disarmed and muted. Acoustic output was not measured.
+
+After the builder reported a possible loose wire, the [retry](docs/bench/2026-12-23-joy-retry.log)
+again reached 19/19 and −41.3 dBFS with zero digital clips or reported
+missed blocks. The melody firmware ended disarmed with the codec muted.
+
+### Podcast comparison (2026-12-23)
+
+The [off-ear run](docs/bench/2026-12-23-podcast.log) showed about 10 seconds
+of active output. The slider reached step 14/19 (−10 dB) and the digital
+output peaked at −50 dBFS with no hard clips or missed blocks reported.
+The timer muted the codec with the slider still raised. The log alone
+cannot establish whether the EarPod was audible over the phone.
+
+### Preview volume control (2026-12-23)
+
+The [off-ear repeat](docs/bench/2026-12-23-volume-repeat.log) reached step
+19/19 and −40 dBFS. The hard clip clamped 227 samples. The timer muted
+the codec with the slider raised. No missed blocks were reported.
+
+The preview now applies 19 steps of attenuation after limiting, from −36
+to 0 dB. The previous maximum and −40 dBFS ceiling are unchanged. All
+75 host tests passed and normal, fixture and preview built. The host tests
+cover all steps and reduction within one DSP block after a target change.
+
+The [first window](docs/bench/2026-12-23-volume.log) expired at minimum.
+The [live run](docs/bench/2026-12-23-volume-live.log) showed a rise from
+−59.4 to −20 dB, then a ramp to −6 dB. On the way down the current gain
+matched the sampled targets through −30 dB. The timer muted playback with
+the slider at step 4. No missed blocks, slider faults or hard clips were
+reported. Serial readings do not measure acoustic levels or end-to-end delay.
 
 ### Live speech after DAC routing fix (2026-12-22)
 
