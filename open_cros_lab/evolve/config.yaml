@@ -6,13 +6,21 @@ language: "rust"
 file_suffix: ".rs"
 diff_based_evolution: true
 full_rewrite_probability: 0.15
-max_code_length: 20000 # MAX_SOURCE_CHARS in crates/crosim/src/lint.rs
+max_code_length: 30000 # MAX_SOURCE_CHARS in crates/crosim/src/lint.rs
 enforce_evolve_blocks: true
 
 llm:
   # Each entry goes through python/claude_client.py. Codex is left out for now: its
   # sandbox can't write files but can still read them (SPEC §10.3).
+  # Each program is written by one of them, picked at random, so that a run also shows
+  # whether the more expensive one pays.
   models:
+    - name: "claude-opus-5-6"
+      weight: 1.0
+      reasoning_effort: "medium"
+      timeout: 600
+      max_budget_usd: 2.00 # twice the price of Sonnet
+      retries: 1
     - name: "claude-sonnet-5-6"
       weight: 1.0
       reasoning_effort: "medium"

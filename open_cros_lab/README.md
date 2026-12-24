@@ -326,6 +326,7 @@ target/release/crosim gen scenes/*.toml --split select --count 77 \
 cd python
 uv run evolve.py ../cache/evolve/trial --iterations 20 --budget-usd 10
 uv run evolve.py ../cache/evolve/trial --summary
+uv run evolve.py ../cache/evolve/trial --resume --iterations 40 --budget-usd 20
 uv run words.py ../cache/evolve/trial --finalists 5 # evolve.py ends with this
 ```
 
@@ -335,8 +336,15 @@ web, and on two of the four islands it must, but it can't read files or run code
 the two crates it can use, earlier programs and their scores.
 
 `evaluator.py` scores a program in three stages of 99, 77 and 396 scenes (SPEC §7.3) and
-stops at the first one it fails. If the evaluator itself breaks, the run stops buying
-programs.
+stops at the first one it fails.
+
+**Stopping and resuming.** A run ends early at its budget, after three failed calls in a row
+(a usage limit, for example), if the evaluator breaks, or if you create a file called `stop`
+in its folder. Programs already paid for are scored first, and `--summary` says why it
+stopped. `--resume` goes on from there. Give it the iterations and the budget of the whole
+run, not what is left. It uses the settings, `crosim` and weights copied into the folder at
+the start, so later changes here don't affect it. After a crash it goes back to the last
+checkpoint, at most a few iterations.
 
 **Better than B6 takes more than a higher score.** `words.py` plays the best programs in all
 748 scenes of `screen` and `rank`, and none counts as better than B6 unless the recognizer

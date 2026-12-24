@@ -1,6 +1,8 @@
 import asyncio
 import json
+import re
 import stat
+import sys
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
@@ -79,6 +81,7 @@ def test_stages_stop_at_the_first_failure(scored, tmp_path):
     assert metrics["combined_score"] == pytest.approx(0.60 + 0.10 * 0.55)
     assert "babble deaf side" in text
     assert metrics["log2_instructions"] == 10
+    assert "Source: 0 characters" in text
     assert len(stages) == 3
 
 
@@ -135,13 +138,14 @@ def test_islands_start_from_b6_and_the_two_best_programs_of_the_pilot():
     # What the prompt asks for, and what OpenEvolve needs to change them.
     for path in paths:
         source = path.read_text()
-        assert len(source) <= 20_000
+        assert len(source) <= 30_000
         assert "EVOLVE-BLOCK-START" in source and "EVOLVE-BLOCK-END" in source
 
 
 def test_the_prompt_mentions_weights_only_if_there_are_any():
     assert "crate::WEIGHTS` is a constant" not in evolve.system_message()
-    text = evolve.configure(1, bytes(1234)).prompt.island_system_messages[0]
+    message = evolve.system_message(bytes(1234))
+    text = evolve.configure(1, message=message).prompt.island_system_messages[0]
     assert "`&[u8]` of 1234 bytes" in text
 
 
@@ -172,6 +176,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setenv("CLAUDECODE", "1")
     monkeypatch.setenv(RUN_VARIABLE, str(tmp_path))
     monkeypatch.setenv(BUDGET_VARIABLE, "1.0")
+    monkeypatch.setattr(ClaudeClient, "failures", 0)
+    monkeypatch.setattr(claude_client, "REFUSAL_S", 0)
     config = SimpleNamespace(
         name="m", reasoning_effort=None, timeout=20, max_budget_usd=0.5, retries=0
     )
@@ -222,14 +228,15 @@ def test_calls_stop_before_the_budget_is_passed(client, tmp_path):
     with pytest.raises(Stopped, match=r"\$0.80 of \$1.00"):
         ask(client)
     assert spent(tmp_path / "calls.jsonl") == pytest.approx(0.8)
+    assert "is spent" in (tmp_path / "stop").read_text()
 
 
 def test_failed_calls_are_counted(client, tmp_path):
-    answer(tmp_path, is_error=True, subtype="error_max_budget_usd")
+    answer(tmp_path, is_error=True, result=None, subtype="error_max_budget_usd")
     with pytest.raises(RuntimeError, match="error_max_budget_usd"):
         ask(client)
     (tmp_path / "answer.json").write_text("not json")
-    with pytest.raises(ValueError):
+    with pytest.raises(RuntimeError, match="ended with 0: not json"):
         ask(client)
     # The second one never said what it cost, so it counts at its limit.
     assert spent(tmp_path / "calls.jsonl") == pytest.approx(0.9)
@@ -244,3 +251,161 @@ def test_a_broken_evaluator_stops_the_calls(client, tmp_path):
 
 def test_no_calls_means_nothing_spent(tmp_path):
     assert claude_client.spent(tmp_path / "none") == 0
+
+
+LIMIT = "You've hit your session limit"
+
+
+def test_calls_that_keep_failing_stop_the_run_and_say_why(client, tmp_path):
+    # As at a usage limit, where `subtype` says that all went well.
+    limit = {"is_error": True, "subtype": "success", "result": LIMIT}
+    answer(tmp_path, total_cost_usd=0, **limit)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match=LIMIT) as failure:
+            ask(client)
+        assert not isinstance(failure.value, Stopped)
+    # An answer in between starts the count again.
+    answer(tmp_path, total_cost_usd=0)
+    ask(client)
+    answer(tmp_path, total_cost_usd=0, **limit)
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match=LIMIT):
+            ask(client)
+    assert not (tmp_path / "stop").exists()
+    with pytest.raises(Stopped, match=f"3 calls in a row failed.*{LIMIT}"):
+        ask(client)
+    assert LIMIT in (tmp_path / "stop").read_text()
+    calls = evolve.read_lines(tmp_path / "calls.jsonl")
+    assert [call["ok"] for call in calls] == [False, False, True, False, False, False]
+    assert calls[-1]["error"] == LIMIT
+
+
+def test_a_timeout_is_logged_without_the_prompt(client, tmp_path):
+    answer(tmp_path)
+    client.timeout = 0.001
+    with pytest.raises(RuntimeError, match="no answer in 0.001 s"):
+        ask(client)
+    assert "be good" not in (tmp_path / "calls.jsonl").read_text()
+
+
+def test_the_length_limit_is_the_same_everywhere():
+    lint = (LAB / "crates/crosim/src/lint.rs").read_text()
+    limit = int(re.search(r"MAX_SOURCE_CHARS: usize = ([\d_]+);", lint)[1])
+    assert evolve.configure(1).max_code_length == limit
+    assert f"{limit:,} characters" in evolve.system_message()
+
+
+def write_lines(path, records):
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+
+
+def test_resuming_after_a_crash_drops_what_the_checkpoint_lacks(tmp_path):
+    for iteration in [5, 10]:
+        folder = evolve.checkpoint(tmp_path, iteration)
+        folder.mkdir(parents=True)
+        (folder / "metadata.json").touch()
+    evolve.checkpoint(tmp_path, 15).mkdir()  # the crash came while saving
+    steps = [{"iteration": n} for n in (8, 9, 10, 11, 12)]
+    write_lines(tmp_path / evolve.TRACE, steps)
+    no_call = {"iteration": 7, "llm_response": None}
+    write_lines(tmp_path / evolve.FAILURES, [no_call])
+    assert evolve.finished(tmp_path) == 12
+    assert evolve.rewind(tmp_path) == 10
+    assert evolve.read_lines(tmp_path / evolve.TRACE) == steps[:3]
+    assert evolve.read_lines(tmp_path / f"dropped_{evolve.TRACE}") == steps[3:]
+    assert evolve.read_lines(tmp_path / evolve.FAILURES) == [no_call]
+
+
+def test_a_checkpoint_from_after_the_last_answer_gets_its_number(tmp_path):
+    # OpenEvolve saves one at the end even if the last calls failed.
+    for iteration in [5, 12]:
+        folder = evolve.checkpoint(tmp_path, iteration)
+        folder.mkdir(parents=True)
+        (folder / "metadata.json").write_text(str(iteration))
+    write_lines(tmp_path / evolve.TRACE, [{"iteration": 9}])
+    failed = [{"iteration": n, "llm_response": None} for n in (10, 11, 12)]
+    write_lines(tmp_path / evolve.FAILURES, failed)
+    for _ in range(2):  # the second time there is nothing left to do
+        assert evolve.rewind(tmp_path) == 9
+        assert not evolve.checkpoint(tmp_path, 12).exists()
+        saved = evolve.checkpoint(tmp_path, 9) / "metadata.json"
+        assert saved.read_text() == "12"
+        assert not evolve.read_lines(tmp_path / evolve.FAILURES)
+
+
+SCORER = """
+from openevolve.evaluation_result import EvaluationResult
+
+def evaluate(path):
+    size = float(len(open(path).read()))
+    metrics = {"combined_score": size / 1e5, "stage": 1.0}
+    metrics |= {"log2_instructions": size, "mean_gain_db": 0.0}
+    return EvaluationResult(metrics=metrics, artifacts={"feedback": f"size {size}"})
+"""
+
+# Answers until the file `limit` says how many calls are left, and then reports a limit.
+CLAUDE = r"""#!/usr/bin/env python3
+import json, pathlib, sys
+sys.stdin.read()
+left = pathlib.Path("{folder}/left")
+count = int(left.read_text())
+left.write_text(str(count - 1))
+line = "// EVOLVE-BLOCK-START"
+change = f"<<<<<<< SEARCH\n{{line}}\n=======\n{{line}}\n// {{count}}\n>>>>>>> REPLACE"
+usage = dict.fromkeys(["input_tokens", "output_tokens"], 1)
+usage |= dict.fromkeys(["cache_read_input_tokens", "cache_creation_input_tokens"], 0)
+answer = {{"usage": usage, "num_turns": 1, "subtype": "success"}}
+if count > 0:
+    answer |= {{"is_error": False, "result": change, "total_cost_usd": 0.1}}
+else:
+    answer |= {{"is_error": True, "result": "{limit}", "total_cost_usd": 0}}
+print(json.dumps(answer))
+"""
+
+
+def test_a_run_stops_at_a_usage_limit_and_resumes(monkeypatch, tmp_path):
+    """With the real OpenEvolve, but a script for `claude` and a scorer that only counts."""
+    script = tmp_path / "bin/claude"
+    script.parent.mkdir()
+    script.write_text(CLAUDE.format(folder=tmp_path, limit=LIMIT))
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    scorer = tmp_path / "scorer.py"
+    scorer.write_text(SCORER)
+    settings = evolve.SETTINGS.read_text()
+    settings = settings.replace("../candidates", str(LAB / "candidates"))
+    settings = settings.replace("retries: 1", "retries: 0")
+    settings = settings.replace("full_rewrite_probability: 0.15", "")
+    settings += "full_rewrite_probability: 0.0\n"
+    run = tmp_path / "run"
+    run.mkdir()
+    for path in [tmp_path / evolve.SETTINGS_NAME, run / evolve.SETTINGS_NAME]:
+        path.write_text(settings)
+    (run / evolve.MESSAGE_NAME).write_text("the task")
+    monkeypatch.setattr(evolve, "SETTINGS", tmp_path / evolve.SETTINGS_NAME)
+    monkeypatch.setattr(evolve, "SCORER", scorer)
+    monkeypatch.setenv(
+        "PATH", f"{script.parent}:{Path(sys.executable).parent}:/usr/bin"
+    )
+    monkeypatch.setenv(RUN_VARIABLE, str(run))
+    monkeypatch.setenv(BUDGET_VARIABLE, "100")
+
+    (tmp_path / "left").write_text("6")
+    assert not evolve.evolve(run, 40)
+    assert LIMIT in (run / "stop").read_text()
+    assert len(evolve.read_lines(run / "calls.jsonl")) == 6 + 3
+    assert evolve.finished(run) == 6
+    before = evolve.read_lines(run / evolve.TRACE)
+    assert [step["iteration"] for step in before] == [1, 2, 3, 4, 5, 6]
+
+    (tmp_path / "left").write_text("100")
+    (run / "stop").unlink()
+    assert evolve.evolve(run, 12, resume=True)
+    trace = evolve.read_lines(run / evolve.TRACE)
+    assert [step["iteration"] for step in trace] == list(range(1, 13))
+    assert trace[:6] == before
+    # Only the calls that failed were left out, and nothing was bought twice.
+    assert not evolve.read_lines(run / evolve.FAILURES)
+    assert len(evolve.read_lines(run / "calls.jsonl")) == 9 + 6
+    # It built on the programs from before, and didn't start over.
+    programs = evolve.checkpoint(run, 6).glob("programs/*.json")
+    assert trace[6]["parent_id"] in [path.stem for path in programs]

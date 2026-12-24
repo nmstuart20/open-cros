@@ -382,7 +382,7 @@ A new `Algo` is created for every scene. It never receives scene IDs, labels, se
 | State size | 64 KiB | `size_of::<Algo>()` |
 | Constant tables, weights included | 128 KiB | linked section size |
 | Stack | 16 KiB **[ASSUMED]** | roughly, by a small stack on the host; target build in M7 |
-| Source length | 20,000 characters | OpenEvolve config |
+| Source length | 30,000 characters | OpenEvolve config, then `lint.rs` |
 | Output | finite, within ±1.0 full scale | runner |
 
 **Weights.** A candidate `name.rs` may come with `name.weights`, which it reads as `crate::WEIGHTS`, a constant `&[u8]`. The layout is its own business.
@@ -616,7 +616,7 @@ language: "rust"
 file_suffix: ".rs"
 diff_based_evolution: true
 full_rewrite_probability: 0.15
-max_code_length: 20000
+max_code_length: 30000
 enforce_evolve_blocks: true
 
 llm:
@@ -710,6 +710,12 @@ Return short, useful text: compiler errors, the gate that failed, per-stratum de
 - **Pilot result, 2026-12-23:** $0.07 and 44 s per iteration with Claude Sonnet 5.6. Of 20 iterations, 19 gave a program, all 19 passed the gates, 3 reached stage 2 and 1 reached stage 3. At that rate 200 iterations cost about $15 and take about 2.5 hours, or more if better programs reach stage 3.
 - **No program beat silence,** and the best were almost silent. Mute scored 0.85, so near-silent programs outranked every useful one, and migration would have spread them to all islands. Fixed in M5b (§7.3).
 - **Expect the M5d run to take 9 to 14 hours and about $35, an estimate.** Scoring B6 takes 180 s, because it passes all three stages, against 30 s for a program that stops at the first. B6 is also three times as long as the pilot's seeds, so prompts cost more. Measured without buying anything: preparing takes 12 minutes, and comparing one program with B6 by words 5 minutes.
+- **First M5d run, 2026-12-23, stopped short:** 140 of 200 iterations, half with Claude Opus 5.6 and half with Sonnet 5.6, in 7.5 hours and for $54. Then every call failed, most likely at the account's usage limit, and the last 60 iterations bought nothing.
+  - **No program counts as better than B6.** The five best had a higher `J` (+0.215 to +0.217, against +0.211) but got 25 to 39 fewer words right.
+  - **Opus did not clearly pay:** $0.57 per call against $0.22, a best `J` of +0.217 against +0.215, and 28 of 56 programs in the last stage against 36 of 62.
+- **A run ends when calls stop working.** After three failed calls in a row the client writes the last error to `stop`, and `evolve.py` ends the run, scores what is paid for and saves a checkpoint. `--resume` goes on from there. After a crash it goes on from the last checkpoint, at most a few iterations back.
+- **The source limit went from 20,000 to 30,000 characters.** It protects nothing on the device, where instructions, state and constants have limits of their own. It threw out 21 of the 140 programs, all of which pass every other gate. B6 has 11,500 characters, and its descendants had grown to between 17,000 and 20,000. The model is now also told how long a program is.
+- **Every parent comes with its feedback.** By default OpenEvolve only passes on that of the 100 oldest programs, so 6 of the 118 programs were written without it.
 - Model output can't be reproduced. Save every prompt, response, program and score. Any program's *score* must be reproducible.
 
 ### 9.6 Tools and learned algorithms
@@ -846,7 +852,8 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 **M5d: Long evolution run**
 - 200 iterations, on the fitness decided in M5b, with web research on
 - *Done when:* the run finishes within budget, and its best program is scored on every stratum, cocktail-party ones included
-- **Prepared 2026-12-23:** the starting programs (§9.2), the rule about words (§7.5) and the delay of silent programs (§6.3). The run itself has not started
+- **Prepared 2026-12-23:** the starting programs (§9.2), the rule about words (§7.5) and the delay of silent programs (§6.3)
+- **First run, 2026-12-23:** stopped after 140 iterations, and nothing beat B6 by words (§9.5)
 
 **M5e: Moving scenes and obstacles**
 - A head-direction input for algorithms, from a simulated compass and accelerometer (§13 question 4)

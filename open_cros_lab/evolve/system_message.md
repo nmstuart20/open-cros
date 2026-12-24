@@ -74,9 +74,10 @@ sound moment by moment and band by band, using both mics, and not in one overall
 - Added delay at most 32 samples (2 ms), measured. Long FFT frames don't fit, but filter banks
   made of biquads do. So do short
   minimum-phase filters whose gains come from a longer FFT.
-- At most 64 KiB of state, 128 KiB of constants, 16 KiB of stack and 20,000 characters of
-  source. It must run on a 600 MHz Cortex-M7 in half of each millisecond: at most about
-  300,000 cycles per block.
+- At most 64 KiB of state, 128 KiB of constants, 16 KiB of stack and 30,000 characters of
+  source, comments included, so take out what no longer helps.
+- It must run on a 600 MHz Cortex-M7 in half of each millisecond: at most about 300,000
+  cycles per block.
 - Keep the `// EVOLVE-BLOCK-START` and `// EVOLVE-BLOCK-END` lines and put all code between them.
 
 # How to work

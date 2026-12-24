@@ -12,7 +12,7 @@ use proc_macro2::{Delimiter, Group, Ident, Span, TokenStream, TokenTree};
 use syn::{Expr, ExprLit, Lit, Meta};
 
 /// Matches `max_code_length` in the OpenEvolve config.
-pub const MAX_SOURCE_CHARS: usize = 20_000;
+pub const MAX_SOURCE_CHARS: usize = 30_000;
 
 const ALLOWED_MACROS: &[&str] = &[
     "assert",

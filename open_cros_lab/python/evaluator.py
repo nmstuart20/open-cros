@@ -23,7 +23,7 @@ from pathlib import Path
 from openevolve.evaluation_result import EvaluationResult
 
 from bench import LAB, Bench, Rejected
-from claude_client import RUN_VARIABLE
+from claude_client import RUN_VARIABLE, stop
 
 JOBS = 6
 # In the run folder, and empty in a run without one. Programs change, but this doesn't.
@@ -105,7 +105,7 @@ def bench(run, stage, work=None):
     )
 
 
-def feedback(stage, haspi, facts, score):
+def feedback(stage, haspi, facts, score, source):
     """What the model is told. Nothing that identifies a scene or this computer."""
     number = STAGES.index(stage) + 1
     lines = [
@@ -133,6 +133,8 @@ def feedback(stage, haspi, facts, score):
         f"Output level: {facts['mean_gain_db']:+.1f} dB relative to the deaf-side mic",
         f"Instructions per 1 ms block: {facts['instructions_per_block']}",
         f"State: {facts['sizes']['state']} bytes",
+        # Models can't count this, and long programs were lost to the limit.
+        f"Source: {len(source)} characters",
     ]
     return "\n".join(lines)
 
@@ -178,7 +180,7 @@ def assess(source, run):
                 "mean_delta": haspi["mean_delta"],
                 "harm_rate": haspi["harm_rate"],
             }
-            text = feedback(stage, haspi, facts, score)
+            text = feedback(stage, haspi, facts, score, source)
             seconds = round(time.monotonic() - start, 1)
             stages.append(
                 {"split": stage.split, "seconds": seconds, "haspi": haspi} | facts
@@ -197,7 +199,7 @@ def evaluate(program_path):
     except Exception as e:
         # Our fault, not the candidate's, so it must not get a score. The client stops
         # buying programs that nothing can judge.
-        (run / "stop").write_text(f"the evaluator failed: {e!r}\n")
+        stop(run, f"the evaluator failed: {e!r}")
         raise
     record = {
         "sha256": hashlib.sha256(source.encode()).hexdigest(),
