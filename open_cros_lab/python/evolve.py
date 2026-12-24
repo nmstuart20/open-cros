@@ -4,7 +4,8 @@
     uv run evolve.py ../cache/evolve/pilot --summary
 
 The folder ends up with every prompt, response, program, score and call. It must not exist
-yet. Needs the sandbox image (`Containerfile`) and `claude` signed in.
+yet. Needs the sandbox image (`Containerfile`), `claude` signed in and B6's weights
+(`train.py`). Ends by comparing the best programs with B6 by words right (`words.py`).
 """
 
 import argparse
@@ -21,12 +22,14 @@ from openevolve import OpenEvolve
 from openevolve.config import load_config
 
 import evaluator
+import words
 from bench import LAB, first_of_each_template
 from claude_client import BUDGET_VARIABLE, RUN_VARIABLE, ClaudeClient
 
-SEED = LAB / "candidates/b3_gate.rs"
+# Island 0 starts here, and the others as `evolve/config.yaml` says.
+SEED = words.B6
 # From `train.py`, for all programs in the run. Not in git, so it may be missing.
-WEIGHTS = LAB / "candidates/b6_network.weights"
+WEIGHTS = SEED.with_suffix(".weights")
 
 # Left to itself the model never searched. These islands must, and the others may, so that
 # a run also shows whether research pays.
@@ -45,8 +48,8 @@ ABOUT_WEIGHTS = """
 # crate::WEIGHTS
 
 `crate::WEIGHTS` is a constant `&[u8]` of {bytes} bytes: the trained weights of a small
-recurrent network that sets the gain of 48 frequency bands for both mics. The program that
-uses it shows the layout. The weights are fixed, and so is the meaning of the network's
+recurrent network that sets the gain of 48 frequency bands for both mics. A program that
+uses it shows the layout. If none in the prompt does, leave it alone. The weights are fixed, and so is the meaning of the network's
 inputs and outputs: change what they are and the weights are useless. What can change is
 everything around it, such as how gains are smoothed, limited, combined with other
 estimates or turned into filters. A program that doesn't use the weights needn't mention
@@ -68,10 +71,10 @@ def system_message(weights=b""):
 
 def prepare(run):
     """Copies what must not change during the run, and scores hearing without a device."""
+    weights = WEIGHTS.read_bytes()  # fails here if B6 was never trained
     run.mkdir(parents=True)
     # A copy, so that rebuilding crosim can't change the rules halfway.
     shutil.copy2(LAB / "target/release/crosim", run / "crosim")
-    weights = WEIGHTS.read_bytes() if WEIGHTS.exists() else b""
     (run / evaluator.WEIGHTS_NAME).write_bytes(weights)
     # Before anything is bought: the sandbox works and matches this crosim.
     gate = [run / "crosim", "gate", "--sandbox", SEED]
@@ -84,6 +87,7 @@ def prepare(run):
         )
         (folder / "scenes.jsonl").write_text("\n".join(lines) + "\n")
         evaluator.bench(run, stage).prepare()
+    words.prepare(run)
 
 
 def configure(iterations, weights=b""):
@@ -168,6 +172,7 @@ def main():
     )
     asyncio.run(controller.run())
     summarize(run)
+    words.decide(run)
 
 
 if __name__ == "__main__":

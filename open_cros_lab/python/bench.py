@@ -23,6 +23,12 @@ def first_of_each_template(manifests, count):
     return [line for line in lines if json.loads(line)["index"] < count]
 
 
+def remove_audio(run):
+    """What was measured is kept. The audio would fill the disk."""
+    for wav in run.glob("*.wav"):
+        wav.unlink()
+
+
 @dataclass
 class Bench:
     """Scores candidates on one set of scenes."""
@@ -46,22 +52,25 @@ class Bench:
         self._crosim("unaided", *self._scene_args(self.unaided))
         self._score(self.unaided)
 
-    def evaluate(self, name, source):
-        """Returns the metrics from `crosim report` and what the gate measured."""
+    def play(self, name, source):
+        """Writes what the good ear hears in every scene, and returns the folder."""
         candidate = self.work / f"{name}.rs"
         candidate.write_text(source)
         candidate.with_suffix(".weights").write_bytes(self.weights)
         run = self.work / name
         place = ["--sandbox"] if self.sandbox else []
         self._crosim("run", candidate, *place, *self._scene_args(run))
+        return run
+
+    def evaluate(self, name, source):
+        """Returns the metrics from `crosim report` and what the gate measured."""
+        run = self.play(name, source)
         self._score(run)
         shared = ["--scenes", self.scenes, "--unaided", self.unaided]
         report = self._crosim(
             "report", run, *shared, "--json", "--metrics", *self.metrics
         )
-        # The scores are kept. The audio would fill the disk.
-        for wav in run.glob("*.wav"):
-            wav.unlink()
+        remove_audio(run)
         facts = json.loads((run / "run.json").read_text())
         return json.loads(report)[0]["metrics"], facts
 

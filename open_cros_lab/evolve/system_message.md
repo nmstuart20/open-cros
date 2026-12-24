@@ -25,6 +25,10 @@ the score with your algorithm minus the score without a device.
 
     J = (mean delta over the eleven situations) - 0.5 * (mean loss over the worst 10% of scenes)
 
+HASPI can be pleased without speech getting clearer. So after the run, a speech recognizer
+listens to the best programs, and one that gets fewer words right than the network described
+below doesn't count, however high its J. Aim at speech that is easier to follow.
+
 Higher is better, and mute is J = 0. But a program that plays more than 20 dB below the
 deaf-side mic and has a J under 0.01 ranks below every program that plays. A finished algorithm
 may also make at most 15% of scenes worse by more than 0.05.

@@ -73,8 +73,8 @@ Two gates are weaker than they look:
 - **Stack** is only checked roughly. The candidate gets 32 KiB on this computer, or
   more where memory pages are large, not 16 KiB on the target. M7 needs a real check.
 - **Delay** is measured with noise, steady and in bursts. A candidate that only adds delay
-  to something else, such as a musical pitch, would pass. So would one that is silent on
-  every probe but plays in scenes: its delay is never measured. The pilot made three.
+  to something else, such as a musical pitch, would pass. One that is silent on every probe
+  passes `gate`, but `run` then measures it in the scenes (SPEC §6.3).
 
 ## Scenes
 
@@ -316,15 +316,17 @@ The score of a saved weights file does.
 
 `evolve.py` runs [OpenEvolve](https://github.com/algorithmicsuperintelligence/openevolve):
 a language model rewrites candidates, and the score decides which ones it builds on. It
-needs the sandbox image, the `claude` command signed in, and the scenes of all three stages:
+needs the sandbox image, the `claude` command signed in, B6's weights, and the scenes of all
+three stages, `rank` included:
 
 ```sh
 target/release/crosim gen scenes/*.toml --split select --count 77 \
   --sources data/dev/sources.toml --head assets/mit_kemar_normal_pinna.sofa \
   --mics data/glasses.sofa --out cache/select.jsonl # and render it, as above
 cd python
-uv run evolve.py ../cache/evolve/pilot --iterations 20 --budget-usd 10
-uv run evolve.py ../cache/evolve/pilot --summary
+uv run evolve.py ../cache/evolve/trial --iterations 20 --budget-usd 10
+uv run evolve.py ../cache/evolve/trial --summary
+uv run words.py ../cache/evolve/trial --finalists 5 # evolve.py ends with this
 ```
 
 The run folder keeps every prompt, response, program, score and call. `--budget-usd` counts
@@ -335,6 +337,11 @@ the two crates it can use, earlier programs and their scores.
 `evaluator.py` scores a program in three stages of 99, 77 and 396 scenes (SPEC §7.3) and
 stops at the first one it fails. If the evaluator itself breaks, the run stops buying
 programs.
+
+**Better than B6 takes more than a higher score.** `words.py` plays the best programs in all
+748 scenes of `screen` and `rank`, and none counts as better than B6 unless the recognizer
+above gets at least as many words right with it. The run's `verdict.json` has the result, and
+`best/` in the same folder goes by score alone (SPEC §7.5).
 
 ### Pilot, 2026-12-23
 
@@ -355,3 +362,7 @@ useful ones are filter banks that compare the two sides band by band:
 | Iteration 20 (252 scenes) | -0.062 | +0.004 | 13% |
 
 The larger set is harder on both, so stage 1 is not throwing away winners.
+
+Scored again on today's scenes, iterations 11 and 17 are the best of the pilot's programs that
+play. They are in `candidates/` as `pilot_11.rs` and `pilot_17.rs`, and the next run starts two
+islands from them and two from B6 (SPEC §9.2).

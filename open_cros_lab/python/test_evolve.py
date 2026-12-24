@@ -2,6 +2,7 @@ import asyncio
 import json
 import stat
 from itertools import pairwise
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -124,6 +125,18 @@ def test_the_prompt_has_the_task_and_both_crates():
     prompt = evolve.configure(1).prompt
     assert prompt.island_system_messages == [text + evolve.RESEARCH] * 2
     assert str(LAB) not in text
+
+
+def test_islands_start_from_b6_and_the_two_best_programs_of_the_pilot():
+    seeds = evolve.configure(1).database.island_initial_programs
+    paths = [evolve.SEED if seed is None else Path(seed) for seed in seeds]
+    names = ["b6_network", "pilot_17", "b6_network", "pilot_11"]
+    assert [path.stem for path in paths] == names
+    # What the prompt asks for, and what OpenEvolve needs to change them.
+    for path in paths:
+        source = path.read_text()
+        assert len(source) <= 20_000
+        assert "EVOLVE-BLOCK-START" in source and "EVOLVE-BLOCK-END" in source
 
 
 def test_the_prompt_mentions_weights_only_if_there_are_any():

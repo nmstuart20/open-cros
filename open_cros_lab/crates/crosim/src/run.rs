@@ -14,7 +14,7 @@ use crate::{
     Failure,
     catalog::sha256_hex,
     device::{Stems, aided},
-    gate::Candidate,
+    gate::{Candidate, SceneDelays},
     scene::Manifest,
 };
 
@@ -24,7 +24,11 @@ const SILENT_DB: f64 = -60.0;
 #[derive(Clone, Copy)]
 pub enum Device<'a> {
     None,
-    Candidate(&'a Candidate),
+    Candidate {
+        candidate: &'a Candidate,
+        /// Measure its delay in the scenes, because the gate's probes could not.
+        measure_delay: bool,
+    },
     /// O2, which uses the clean stems.
     IdealMask {
         gain_db: f64,
@@ -74,6 +78,15 @@ struct Heard {
     ear: Vec<f32>,
     /// Of the candidate's output and of the deaf-side microphone.
     energy: [f64; 2],
+    delays: SceneDelays,
+}
+
+/// What a candidate did over all scenes.
+pub struct Summary {
+    /// How loud it was compared with the deaf-side microphone. `SILENT_DB` for silence.
+    pub gain_db: f64,
+    /// Only if it was asked for, and `None` for silence.
+    pub delay: Option<usize>,
 }
 
 impl Scene {
@@ -104,16 +117,26 @@ impl Scene {
         let snr_db = self.manifest.snr_db;
         let unaided = stems.unaided(snr_db);
         let mut energy = [0.0; 2];
+        let mut delays = SceneDelays::default();
         let output = match device {
             Device::None => {
                 return Ok(Heard {
                     ear: unaided,
                     energy,
+                    delays,
                 });
             }
-            Device::Candidate(candidate) => {
-                let (good, deaf) = stems.microphones(snr_db, self.manifest.seed);
+            Device::Candidate {
+                candidate,
+                measure_delay,
+            } => {
+                let seed = self.manifest.seed;
+                let (good, deaf) = stems.microphones(snr_db, seed);
                 let output = candidate.play(&good, &deaf)?;
+                if measure_delay {
+                    let inputs = [good.as_slice(), &deaf];
+                    delays = SceneDelays::measure(candidate, inputs, &output, seed.into())?;
+                }
                 energy = [&output, &deaf].map(|x| x.iter().map(|&x| f64::from(x).powi(2)).sum());
                 output
             }
@@ -122,15 +145,15 @@ impl Scene {
         Ok(Heard {
             ear: aided(&unaided, &output, delay),
             energy,
+            delays,
         })
     }
 }
 
 /// Runs every scene, several at once, and writes `<out>/<scene hash>.wav`.
 ///
-/// Writes nothing unless every scene succeeds. Returns how loud a candidate was compared
-/// with the deaf-side microphone, in dB over all scenes, and `SILENT_DB` for silence.
-pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result<f64, Failure> {
+/// Writes nothing unless every scene succeeds.
+pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result<Summary, Failure> {
     let next = AtomicUsize::new(0);
     let worker = || -> Result<Vec<(&Scene, Heard)>, Failure> {
         let mut done = Vec::new();
@@ -156,14 +179,24 @@ pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result
             .collect::<Result<_, _>>()
     })?;
 
+    let mut finished: Vec<_> = finished.into_iter().flatten().collect();
+    let mut delays = SceneDelays::default();
+    for (_, heard) in &mut finished {
+        delays.add(std::mem::take(&mut heard.delays));
+    }
+    let delay = delays.delay()?;
+
     fs::create_dir_all(out)?;
     let mut energy = [0.0; 2];
-    for (scene, heard) in finished.into_iter().flatten() {
+    for (scene, heard) in finished {
         write_wav(&out.join(format!("{}.wav", scene.hash)), &heard.ear)?;
         energy = [energy[0] + heard.energy[0], energy[1] + heard.energy[1]];
     }
     let gain_db = 10.0 * libm::log10(energy[0] / energy[1].max(f64::MIN_POSITIVE));
-    Ok(gain_db.max(SILENT_DB))
+    Ok(Summary {
+        gain_db: gain_db.max(SILENT_DB),
+        delay,
+    })
 }
 
 const FORMAT: hound::WavSpec = hound::WavSpec {

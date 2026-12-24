@@ -84,7 +84,7 @@ open-cros-sim/
   python/
     render.py  score.py  evaluator.py  tune.py
     network.py  train.py       # B6 (§9.6)
-    recognize.py               # a second opinion on HASPI (§7.5)
+    recognize.py  words.py     # a second opinion on HASPI (§7.5)
     pyproject.toml           # exact version pins + lock file
   candidates/                # baselines, also used as evolution seeds
   scenes/                    # dev templates only
@@ -401,6 +401,14 @@ End-to-end budget, mic to speaker: **5 ms**.
 
 `L_fixed` is therefore 3 ms, or 48 samples. The algorithm only ever receives the current block, so it cannot look ahead. It *can* add delay by buffering. The gate measures that by cross-correlating its output with each input while playing independent noise to the two sides, and rejects anything over 32 samples.
 
+**Programs that are silent on every probe** are measured in the scenes instead, during `crosim run`. Scene sound can't be correlated directly: speech resembles itself a few milliseconds later, and both microphones hear the same talkers. So each scene is played twice, the second time with independent noise 40 dB below each microphone, and the *change* in the output is correlated with that noise. A program is rejected if it is clearly late at any moment, if it is late over all moments together, or if its output follows neither input. Checked 2026-12-23 on 33 scenes:
+
+| Programs | Result |
+|---|---|
+| The 4 evolved programs that are silent on every probe | 3 or 4 samples, as their filters suggest |
+| B2 to B6 and 10 evolved programs that do play on the probes | 0 to 4 samples, and no false alarm in over 40,000 moments |
+| One of the silent ones with a delay of 32, 33, 40, 200, 1,590 or 4,000 samples added, or 60 only while the deaf side is loud | all rejected. Its own filters take it over the limit at 32 |
+
 The stock Teensy Audio Library uses 128-sample blocks at 44.1 kHz, about 2.9 ms each. It will need a smaller block to meet this budget.
 
 ### 6.4 Compute
@@ -501,7 +509,14 @@ A program that is trained or evolved on HASPI learns what HASPI likes, which is 
 - **Training toward HASPI doubled the HASPI gain and added no words:** +0.2 points, 95% interval -1.2 to +1.7. STOI went down. Speech stands out 0.4 dB more, so the step isn't empty, but most of it suits HASPI and not a listener. Evolution aims at HASPI too, so expect the same there.
 - The recognizer isn't a listener either. It hears one ear's sound, and works worse in noise than people do.
 
-**Proposed for M5d:** `J` stays the fitness, because the recognizer is too slow and too noisy for every program. The best programs of a run are also compared by words right, and none counts as better than B6 unless it gets at least as many. This must be settled before the run starts.
+**Decided 2026-12-23, for M5d:** `J` stays the fitness, because the recognizer is too slow and too noisy for every program. The best programs of a run are also compared by words right, and none counts as better than B6 unless it gets at least as many. `words.py` does this:
+
+- **Which programs:** the five with the highest `combined_score`, if that is above B6's in the same run. `--finalists` compares more.
+- **Which scenes:** all 748 of `screen` and `rank`, played in the sandbox by the run's own copy of `crosim`.
+- **When:** B6's words are counted before anything is bought, so a broken recognizer stops the run while it is still free. The finalists are compared at the end.
+- **The count decides, not the interval.** The 95% interval is printed next to it. It is 1 to 1.5 points either way, so a program that changes nothing about the words passes about half the time. Passing means "not shown to be worse", not "clearer".
+- The models that write the programs are told about this rule, but not the counts.
+- **Tried on B6 played 3 dB louder:** `J` is the same (+0.210 against +0.211), but it gets 92 fewer of the 7,467 words right (-2.4 to -0.1 points), so it doesn't count.
 
 ---
 
@@ -649,7 +664,30 @@ evaluator:
   parallel_evaluations: 1
 ```
 
-Islands 0 to 3 start from B3, B2, B4 and B5. The settings in use are in [`evolve/config.yaml`](evolve/config.yaml); the example above shows all three model families.
+The settings in use are in [`evolve/config.yaml`](evolve/config.yaml); the example above shows all three model families.
+
+**Starting programs, chosen 2026-12-23 for M5d.** The pilot's 19 programs and the web trial's 4 were scored again on today's scenes: first on the 99 of stage 1, then the best and most different four that play on all 396 of `rank`.
+
+| | `J`, 99 `screen` scenes | `J`, `rank` | Mean, `rank` | Harmed, `rank` |
+|---|---|---|---|---|
+| **B6** | +0.208 | +0.211 | +0.225 | 2% |
+| **Pilot, iteration 11** | -0.027 | -0.036 | -0.002 | 7% |
+| **Pilot, iteration 17** | -0.028 | -0.044 | -0.002 | 9% |
+| Pilot, iteration 5 | -0.032 | -0.059 | -0.005 | 15.2% |
+| Pilot, iteration 20 | -0.042 | -0.077 | -0.005 | 17% |
+| B5 | -0.109 | -0.120 | -0.007 | 29% |
+| B2 | -0.146 | -0.156 | -0.012 | 28% |
+
+| Island | Starts from | Research |
+|---|---|---|
+| 0 | B6 | must |
+| 1 | Pilot, iteration 17 | must |
+| 2 | B6 | may |
+| 3 | Pilot, iteration 11 | may |
+
+- **B6 starts two islands**, because no other program is close. Islands 0 and 2 then differ only in research, which makes that comparison fairer.
+- **The other two keep a different idea alive** until the first migration, after about 100 iterations. Programs migrate to both neighbors, so B6's line then reaches islands 1 and 3. Neither pilot program gains anything on average by itself.
+- B3, B5 and B2 are clearly worse than the pilot's programs. B4 is almost silent.
 
 ### 9.3 Evaluator adapter
 
@@ -671,6 +709,7 @@ Return short, useful text: compiler errors, the gate that failed, per-stratum de
 - Set a spending limit with each provider. `max_total_tokens` is a soft limit that counts only the usage backends report.
 - **Pilot result, 2026-12-23:** $0.07 and 44 s per iteration with Claude Sonnet 5.6. Of 20 iterations, 19 gave a program, all 19 passed the gates, 3 reached stage 2 and 1 reached stage 3. At that rate 200 iterations cost about $15 and take about 2.5 hours, or more if better programs reach stage 3.
 - **No program beat silence,** and the best were almost silent. Mute scored 0.85, so near-silent programs outranked every useful one, and migration would have spread them to all islands. Fixed in M5b (§7.3).
+- **Expect the M5d run to take 9 to 14 hours and about $35, an estimate.** Scoring B6 takes 180 s, because it passes all three stages, against 30 s for a program that stops at the first. B6 is also three times as long as the pilot's seeds, so prompts cost more. Measured without buying anything: preparing takes 12 minutes, and comparing one program with B6 by words 5 minutes.
 - Model output can't be reproduced. Save every prompt, response, program and score. Any program's *score* must be reproducible.
 
 ### 9.6 Tools and learned algorithms
@@ -732,6 +771,7 @@ Each needs a test containing a deliberately bad candidate:
 | Mute | scores exactly 0 |
 | Extreme loudness | limiter, plus unnormalized scoring |
 | Long buffering, always or only during speech | delay gate |
+| Silence on the gate's probes, to hide a delay | delay measured in the scenes |
 | NaN or infinite output | runner rejects |
 | Endless loop or panic | timeout, abort |
 | Reading files at build time | macro allowlist |
@@ -805,9 +845,8 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 
 **M5d: Long evolution run**
 - 200 iterations, on the fitness decided in M5b, with web research on
-- Choose the starting programs first. B6 is one. B4 counts as almost silent and scores 0.07 (§7.3), so it is a poor start for an island; one of the pilot's band-by-band programs may be better
-- Settle how the recognizer is used (§7.5) and how delay is measured for silent programs (§13 question 8)
 - *Done when:* the run finishes within budget, and its best program is scored on every stratum, cocktail-party ones included
+- **Prepared 2026-12-23:** the starting programs (§9.2), the rule about words (§7.5) and the delay of silent programs (§6.3). The run itself has not started
 
 **M5e: Moving scenes and obstacles**
 - A head-direction input for algorithms, from a simulated compass and accelerometer (§13 question 4)
@@ -836,7 +875,7 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 5. How should the target rule in §4.6 work while the head is turning, or when the target walks out of the front 30°? This must be answered in M5e.
 6. Is "the listener faces the talker" the right target rule for cocktail-party scenes (§4.6)? The alternatives are a sample of the wanted voice, or a control the wearer sets. Nick's Answer: I think we should allow a participant to use models or hardware to determine wo the right target is. For example if it can parse out the context of the sound to figure out if that person is talking to the listener. **Next:** §4.6 now scores whoever is talking to the listener, and facing them is only one clue. Testing context needs recordings of real conversations, and scenes where the person in front is not the target. No milestone has these yet.
 7. How should evolution treat programs that are almost silent? **Answered in M5b:** they rank below every program that plays, unless they gain something (§7.3).
-8. How should the gate measure delay for a program that is silent on every probe but plays in scenes? This must be closed before M5d.
+8. How should the gate measure delay for a program that is silent on every probe but plays in scenes? **Answered in M5d:** in the scenes themselves, with faint noise added (§6.3).
 
 ---
 

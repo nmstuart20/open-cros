@@ -156,6 +156,68 @@ fn a_candidate_that_fails_in_a_scene_writes_nothing() {
     assert!(!rendered.folder.path().join("late").exists());
 }
 
+/// Silent for longer than any of the gate's probes, then plays the deaf side `samples`
+/// late, but only in blocks where `late` is true.
+fn hiding(samples: usize, late: &str) -> String {
+    format!(
+        "use cros_abi::{{Block, Out, BLOCK}};
+        pub struct Algo {{ line: [f32; {samples}], at: usize, blocks: u32 }}
+        impl Algo {{
+            pub const fn new() -> Self {{ Self {{ line: [0.0; {samples}], at: 0, blocks: 0 }} }}
+            pub fn process(&mut self, x: &Block, y: &mut Out) {{
+                self.blocks += 1;
+                let late = {late};
+                for n in 0..BLOCK {{
+                    if self.blocks > 1000 {{
+                        y[n] = if late {{ self.line[self.at] }} else {{ x.deaf[n] }};
+                    }}
+                    self.line[self.at] = x.deaf[n];
+                    self.at = (self.at + 1) % {samples};
+                }}
+            }}
+        }}"
+    )
+}
+
+#[test]
+fn delay_is_measured_in_scenes_if_the_probes_heard_nothing() {
+    let rendered = Rendered::new();
+    let folder = rendered.folder.path();
+    let run = |source: &str, out: &str| {
+        let candidate = folder.join(format!("{out}.rs"));
+        fs::write(&candidate, source).unwrap();
+        let output = rendered.crosim(&["run", candidate.to_str().unwrap()], out);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(stdout.contains("silent on every probe"), "{output:?}");
+        output
+    };
+    let delay = |out: &str| {
+        let facts = fs::read(folder.join(out).join("run.json")).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&facts).unwrap()["delay"].clone()
+    };
+
+    assert!(run(&hiding(32, "true"), "allowed").status.success());
+    assert_eq!(delay("allowed"), 32);
+    let mute = include_str!("../../../candidates/b1_mute.rs");
+    assert!(run(mute, "mute").status.success());
+    assert!(delay("mute").is_null());
+
+    for (samples, late, expected) in [
+        (33, "true", "adds 33 samples"),
+        // Longer than the search range.
+        (4000, "true", "does not follow"),
+        // 0.1 s in every second.
+        (40, "self.blocks % 1000 < 100", "adds 40 samples"),
+    ] {
+        let output = run(&hiding(samples, late), "late");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("rejected (delay)"), "{stderr}");
+        assert!(stderr.contains(expected), "{stderr}");
+        assert!(!folder.join("late").exists());
+    }
+}
+
 #[test]
 fn scenes_that_were_not_rendered_are_a_tool_error() {
     let rendered = Rendered::new();

@@ -15,7 +15,7 @@ use crosim::{
     fitness::{Scores, report, report_json},
     gate::{self, Place},
     program::Program,
-    run::{Device, load_manifests, load_scenes, run},
+    run::{Device, Summary, load_manifests, load_scenes, run},
     sandbox,
     scene::{self, Inputs, Manifest},
     template::{Side, Template},
@@ -218,21 +218,35 @@ fn check(candidate: &Path, place: &PlaceArgs) -> Result<gate::Passed, Failure> {
 }
 
 fn run_candidate(candidate: &Path, place: &PlaceArgs, args: &SceneArgs) -> Result<(), Failure> {
-    let passed = check(candidate, place)?;
-    let mean_gain_db = run_scenes(args, Device::Candidate(&passed.candidate))?;
-    let mut facts = serde_json::to_value(&passed.facts)?;
-    facts["mean_gain_db"] = mean_gain_db.into();
+    let gate::Passed {
+        candidate,
+        mut facts,
+    } = check(candidate, place)?;
+    let measure_delay = facts.delay.is_none();
+    let device = Device::Candidate {
+        candidate: &candidate,
+        measure_delay,
+    };
+    let summary = run_scenes(args, device)?;
+    if measure_delay {
+        facts.delay = summary.delay;
+        if let Some(delay) = summary.delay {
+            println!("{delay} samples of delay in the scenes");
+        }
+    }
+    let mut facts = serde_json::to_value(&facts)?;
+    facts["mean_gain_db"] = summary.gain_db.into();
     Ok(fs::write(
         args.out.join("run.json"),
         format!("{facts:#}\n"),
     )?)
 }
 
-fn run_scenes(args: &SceneArgs, device: Device) -> Result<f64, Failure> {
+fn run_scenes(args: &SceneArgs, device: Device) -> Result<Summary, Failure> {
     let scenes = load_scenes(&args.scenes, &args.cache)?;
-    let mean_gain_db = run(&scenes, device, args.device_delay, &args.out)?;
+    let summary = run(&scenes, device, args.device_delay, &args.out)?;
     println!("{} scenes written to {}", scenes.len(), args.out.display());
-    Ok(mean_gain_db)
+    Ok(summary)
 }
 
 fn generate(args: &GenArgs) -> Result<()> {

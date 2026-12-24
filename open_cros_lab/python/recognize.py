@@ -12,7 +12,8 @@ program here was tuned or trained on. The recognizer is Whisper, which runs on t
 computer after downloading its model (460 MB) once. Its own transcript of the clean
 speech counts as the truth, because scenes start and end in the middle of sentences.
 
-Has its own environment, so scoring doesn't depend on it. The transcripts are kept in
+`words.py` runs this for the rule that a program must get at least as many words right as
+B6. Has its own environment, so scoring doesn't depend on it. The transcripts are kept in
 `recognized.json` in each run's folder.
 """
 
@@ -91,6 +92,7 @@ def main():
     parser.add_argument("folder", type=Path, help="holds the runs")
     parser.add_argument("runs", nargs="+")
     parser.add_argument("--cache", type=Path, default=Path("../cache/scenes"))
+    parser.add_argument("--json", type=Path, help="also write the counts to this file")
     args = parser.parse_args()
 
     lines = args.scenes.read_text().splitlines()
@@ -118,11 +120,17 @@ def main():
     print(f"{len(total)} scenes, {total.sum()} words\n")
     print(f"| Run | Words right | Change | 95% interval | {' | '.join(names)} |")
     print("|" + " --- |" * (4 + len(names)))
+    counts = {}
     for run in args.runs:
         fewer = wrong[args.runs[0]] - wrong[run]
         low, high = np.percentile(
             100 * fewer[picks].sum(1) / total[picks].sum(1), [2.5, 97.5]
         )
+        counts[run] = {
+            "words": int(total.sum()),
+            "right": int(total.sum() - wrong[run].sum()),
+            "change_points": [low, high],
+        }
         cells = [
             f"{100 * fewer[of_stratum == s].sum() / total[of_stratum == s].sum():+.0f}"
             for s in names
@@ -132,6 +140,8 @@ def main():
             f"| {100 * fewer.sum() / total.sum():+.1f} | {low:+.1f} to {high:+.1f} "
             f"| {' | '.join(cells)} |"
         )
+    if args.json:
+        args.json.write_text(json.dumps(counts, indent=1) + "\n")
 
 
 if __name__ == "__main__":

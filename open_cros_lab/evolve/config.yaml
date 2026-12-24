@@ -31,12 +31,14 @@ database:
   num_islands: 4
   population_size: 400
   migration_interval: 25
-  # Island 0 starts from B3, which evolve.py passes as the main program.
+  # Island 0 starts from B6, which evolve.py passes as the main program. Islands 0 and 1
+  # must research first, so 0 and 2 differ only in that. Programs migrate to both
+  # neighbors, so each B6 island feeds both of the others.
   island_initial_programs:
     - null
-    - "../candidates/b2_plain_cros.rs"
-    - "../candidates/b4_tuned_gate.rs"
-    - "../candidates/b5_band_gate.rs"
+    - "../candidates/pilot_17.rs"
+    - "../candidates/b6_network.rs"
+    - "../candidates/pilot_11.rs"
   feature_dimensions: ["log2_instructions", "mean_gain_db"]
   feature_bins: 10
 
