@@ -36,15 +36,15 @@ Parts:
 | Evolution around B6 | Paused. 140 iterations found nothing better |
 | Scoring | Counts words as well as HASPI since December 24 |
 | B7, trained toward speech features | **Training now** on a separate Linux computer, since December 24. No results yet |
-| Five microphones | Compared with ideal filters only. The simulator's interface still passes two |
+| Five microphones | **To do.** Compared with ideal filters only. Programs, checks and training still use two ([SPEC, M5g](open_cros_lab/SPEC.md#12-milestones)) |
 
 ## Next
 
 1. Open the right arm of the glasses, then measure and photograph it.
 2. Judge B7 against B6 when its training ends. The larger version needs a weight limit of 1,088 KiB, and the simulator still allows 128.
 3. When the kit arrives: one microphone to the audio output, then five, then B6.
-4. Extend the simulator to five microphones, and add the path from the speaker back to the
-   microphones once it has been measured.
+4. Extend the simulator to five microphones, with a path from the speaker back to them, then
+   train a five-microphone network using what B7 taught us.
 
 ## Decisions
 

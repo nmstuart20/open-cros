@@ -894,9 +894,14 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - *Done when:* it has a higher `F` than B6 on `rank`, and Parakeet gets more words right with it on `screen` and `rank`, with a 95% interval above zero. Or when the plan's stopping rules say no
 - **Planned 2026-12-24** from short trials. Training started the same day on a separate Linux computer
 
-**M5g: Five microphones and feedback**
-- Interface, runner, gates and renderer for the five microphones in [GLASSES.md](../GLASSES.md), and a path from the speaker back to each of them
-- The renderer can already make all five on the local branch `mic-comparison`. A first comparison with ideal filters is in [PROGRESS.md](../PROGRESS.md)
+**M5g: Five microphones and feedback** (not started)
+
+Today every program gets one left and one right signal, B6 and B7 included. To do, for the five microphones in [GLASSES.md](../GLASSES.md):
+- [ ] **Renderer:** bring in the five-microphone version. It works in the separate copy `open_cros-mics` (local branch `mic-comparison`, not committed), where it was used only to [compare ideal filters](../PROGRESS.md#results-worth-knowing)
+- [ ] **Program interface:** pass five signals, and keep two-microphone programs working
+- [ ] **Runner and gates:** feed and test programs with five signals
+- [ ] **Feedback:** a path from the speaker back to each microphone, with placeholder values until the glasses are measured
+- [ ] **Training:** teach a network with five microphones, after B7's results are in
 - *Done when:* every two-microphone program keeps its score, a five-microphone network is trained and scored on every stratum, and a program that whistles on the measured feedback path is rejected
 
 **M6: Does evolution help?**
