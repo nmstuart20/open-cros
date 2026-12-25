@@ -112,7 +112,7 @@ Work in this order:
 2. **Five microphones at once.** Two share a data line, so five need three data lines. Record a clap and check that all five stay lined up over an hour.
 3. **B6 on the kit's main processor.** It uses only the two front microphones and is already plain Rust without an operating system. Its output must match the simulator's.
 4. **Measure** the delay from microphone to speaker, the processor load and the power. The kit has places to measure the chip's current.
-5. **A network on the neural units.** Do this with whatever B7 becomes.
+5. **A network on the neural units.** Do this with B8, which needs about twice the work of B7.
 
 **Go on if** B6 runs without dropouts for an hour, and the whole delay is at most 5 ms.
 
@@ -136,7 +136,14 @@ Put the five microphones inside the frame and keep the right speaker, with one c
 - [ ] No whistling at the highest gain, also with a hand cupped over the speaker
 - [ ] Nothing that touches skin gets warm, and all batteries stay in the pouch
 
-**Whistling is the biggest unknown.** The speaker sits near the right microphones, and B6 can amplify by up to 12 dB. Our simulator has no path from the speaker back to the microphones. Measure that path in this step. If it whistles, lower the gain first, then add feedback cancellation and put the path into the simulator.
+**Whistling is the biggest unknown.** The speaker sits near the right microphones, and B6 can amplify by up to 12 dB. On the path the simulator assumes, B6 and B7 both whistle, by 4 to 9 dB, and are then worse than no device. B8 was trained with that path and has 7 to 9 dB to spare, which a hand near the ear may use up. The path is a guess from photos, so measure the real one in this step:
+
+1. Play a sweep through the speaker with the glasses on, once as they are and once with a hand cupped over the arm.
+2. Record all five microphones, and the sound at the ear with EARS.
+3. For each microphone, work out its response for an impulse of 1 at the ear, and put them in a file like `open_cros_lab/assets/feedback_placeholder.json` with `"measured": true` ([SPEC §5.4](open_cros_lab/SPEC.md#54-from-the-speaker-back-to-the-microphones)).
+4. `crosim gate --feedback FILE` then rejects every program that would whistle.
+
+If it still whistles, lower the gain first, then add feedback cancellation.
 
 **Then use it:**
 
@@ -148,9 +155,7 @@ The recordings also give us what the simulator lacks: real rooms, your head and 
 
 ## Step 4: Train for five microphones
 
-- The simulator and the program interface pass only two microphones today. Extend both to five.
-- Raise the size limit for weights, now 128 KiB. The larger version of B7 needs 1,088 KiB.
-- Use what B7 teaches us about training, then train the five-microphone version.
+- The simulator, the program interface and training handle five microphones since December 25. The first network trained with them, B8, beats the best one with two ([SPEC, M5g](open_cros_lab/SPEC.md#12-milestones)).
 - Measure how these microphones pick up sound from each direction, and train on that. The current data comes from other glasses and is for non-commercial use only.
 
 ## Step 5: Everything inside the frame

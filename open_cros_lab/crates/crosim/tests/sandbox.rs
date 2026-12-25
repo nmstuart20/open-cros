@@ -9,12 +9,22 @@ use std::{fs, path::Path, time::Duration};
 
 use crosim::{
     Failure,
-    gate::{Place, check},
+    device::Signals,
+    feedback::Feedback,
+    gate::{self, Passed, Place},
     program::Program,
     sandbox::{IMAGE, Sandbox, container},
 };
 
 const LIMIT: Duration = Duration::from_secs(60);
+
+fn check(program: &Program, place: Place) -> Result<Passed, Failure> {
+    gate::check(program, place, &Feedback::load(None, 0.0).unwrap())
+}
+
+fn alike(signal: Vec<f32>) -> Signals {
+    std::array::from_fn(|_| signal.clone())
+}
 
 fn candidate(name: &str) -> String {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../candidates");
@@ -59,7 +69,9 @@ fn baselines_sound_the_same_in_the_sandbox() {
             })
             .collect()
     };
-    let (good, deaf) = (signal(1_013_904_223, 0.002), signal(12_345, 0.004));
+    let steps = [1_013_904_223, 12_345, 777, 99_991, 31_337];
+    let mics = steps.map(|step| signal(step, 0.003));
+    let feedback = Feedback::load(None, 0.0).unwrap();
     for name in [
         "b1_mute.rs",
         "b2_plain_cros.rs",
@@ -73,14 +85,20 @@ fn baselines_sound_the_same_in_the_sandbox() {
         assert_eq!(here.facts.sizes, there.facts.sizes, "{name}");
         assert!(there.facts.instructions_per_block.unwrap() > 0, "{name}");
 
-        let here = here.candidate.play(&good, &deaf).unwrap();
-        let there = there.candidate.play(&good, &deaf).unwrap();
-        let largest = here
-            .iter()
-            .zip(&there)
-            .map(|(a, b)| (a - b).abs())
-            .fold(0.0, f32::max);
-        assert!(largest < 1e-7, "{name} differs by {largest}");
+        let margins = [
+            here.facts.feedback_margin_db,
+            there.facts.feedback_margin_db,
+        ];
+        assert!((margins[0] - margins[1]).abs() < 1.0, "{name}: {margins:?}");
+        for feedback in [None, Some(&feedback)] {
+            let [here, there] = [&here, &there].map(|passed| match feedback {
+                None => passed.candidate.play(&mics).unwrap(),
+                Some(feedback) => passed.candidate.play_with(&mics, feedback).unwrap(),
+            });
+            let differences = here.iter().zip(&there).map(|(a, b)| (a - b).abs());
+            let largest = differences.fold(0.0, f32::max);
+            assert!(largest < 1e-7, "{name} differs by {largest}");
+        }
     }
 }
 
@@ -97,7 +115,10 @@ fn weights_arrive_in_the_sandbox() {
     );
     program.weights = 0.25f32.to_le_bytes().to_vec();
     let sandbox = Sandbox::start(&program, LIMIT).unwrap();
-    assert_eq!(sandbox.play(&[0.0; 16], &[0.0; 16]).unwrap(), [0.25; 16]);
+    assert_eq!(
+        sandbox.play(&alike(vec![0.0; 16]), None).unwrap(),
+        [0.25; 16]
+    );
 }
 
 #[test]
@@ -198,7 +219,7 @@ fn one_crash_does_not_stop_the_other_signals() {
             let sandbox = &sandbox;
             scope.spawn(move || {
                 let input = vec![level; 48_000];
-                let result = sandbox.play(&input, &input);
+                let result = sandbox.play(&alike(input.clone()), None);
                 if level < 0.5 {
                     assert_eq!(result.unwrap(), input);
                 } else {

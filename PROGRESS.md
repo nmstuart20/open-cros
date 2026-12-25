@@ -3,7 +3,7 @@
 Status of both tracks. Update this file when a step is finished, a part arrives, or a decision
 changes the plan.
 
-## Now (December 24, 2026)
+## Now (December 25, 2026)
 
 **Focus:** rebuild a cheap pair of glasses, and use the simulator to develop the algorithms that
 will run on them. Everything else is paused.
@@ -15,7 +15,7 @@ will run on them. Everything else is paused.
 | 1. Open the glasses | **In progress.** The glasses are here, turn on and play sound. Not opened yet. FCC photos studied |
 | 2. Get the kit working on the desk | Waiting for parts |
 | 3. First wearable | Not started |
-| 4. Train for five microphones | Not started |
+| 4. Train for five microphones | Works in simulation (B8). Our own microphones are not measured yet |
 | 5. Everything inside the frame | Not started |
 | 6. Camera | Not started, use not decided |
 
@@ -32,19 +32,19 @@ Parts:
 
 | What | Status |
 | --- | --- |
-| B6, a small neural network | **The best so far.** Whisper gets 40% of the words right on the `rank` scenes, against 31% with no device |
+| B8, a network with five microphones | **The best so far.** An independent speech recognizer (Parakeet) gets 58% of the words right, against 49% with B7, 44% with B6 and 28% with no device |
+| B6 and B7, networks with two microphones | Done. Both whistle on the assumed path from the speaker back to the microphones, by 4 to 9 dB. B8 doesn't |
 | Evolution around B6 | Paused. 140 iterations found nothing better |
 | Scoring | Counts words as well as HASPI since December 24 |
-| B7, trained toward speech features | **Training now** on a separate Linux computer, since December 24. No results yet |
-| Five microphones | **To do.** Compared with ideal filters only. Programs, checks and training still use two ([SPEC, M5g](open_cros_lab/SPEC.md#12-milestones)) |
+| Five microphones and feedback | **Done in the simulator** ([SPEC, M5g](open_cros_lab/SPEC.md#12-milestones)). The feedback path is a guess until the glasses are measured |
 
 ## Next
 
 1. Open the right arm of the glasses, then measure and photograph it.
-2. Judge B7 against B6 when its training ends. The larger version needs a weight limit of 1,088 KiB, and the simulator still allows 128.
-3. When the kit arrives: one microphone to the audio output, then five, then B6.
-4. Extend the simulator to five microphones, with a path from the speaker back to them, then
-   train a five-microphone network using what B7 taught us.
+2. When the kit arrives: one microphone to the audio output, then five, then B6.
+3. Get B8 to run on the kit's neural units, and measure speed and power.
+4. With the first wearable: measure the path from the speaker back to each microphone, and how
+   the microphones hear each direction. Then train again on both.
 
 ## Decisions
 

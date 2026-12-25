@@ -1,6 +1,6 @@
 # open-cros-sim: specification
 
-Status: 2026-12-24. M0 to M5d and M5f are built, and B7 is the best algorithm so far (§8). Whether it runs on the glasses has not been measured (§6.4).
+Status: 2026-12-25. M0 to M5d, M5f and M5g are built, and B8, which hears five microphones, is the best algorithm so far (§8). Whether it runs on the glasses has not been measured (§6.4), and neither has the feedback path of the glasses (§5.4).
 
 **Target device since 2026-12-24:** the glasses in [GLASSES.md](../GLASSES.md), with five microphones, an open-ear speaker and an Alif E8 kit, later an E4. Earlier parts of this project aimed at the Brilliant Labs Halo and a Teensy 4.1. Dated results below are left as they were.
 
@@ -12,7 +12,7 @@ Items marked **[CHECKED]** were tested against the real packages while writing t
 
 ## 1. Goal
 
-A person with single-sided deafness wears glasses with microphones on both sides. Everything here uses one per side so far; five are planned (§12, M5g). The device plays sound to the hearing ear. Find an algorithm that decides, moment to moment, what to add to that ear.
+A person with single-sided deafness wears glasses with microphones on both sides. Our glasses will have five (§5.1). The device plays sound to the hearing ear. Find an algorithm that decides, moment to moment, what to add to that ear.
 
 **Success:** on held-out scenes, an evolved algorithm
 
@@ -20,13 +20,13 @@ A person with single-sided deafness wears glasses with microphones on both sides
 2. harms at most 15% of scenes (§7.4), and
 3. fits the target chip and latency budget.
 
-**Since B7:** B6 beat B4 on `screen` and `rank`, and B7 beats B6 there, by words too (§8). A new algorithm now has to beat B7. `words.py` still compares with B6 (§7.5). `validation` hasn't been used yet.
+**Since B8:** on `screen` and `rank`, B6 beat B4, B7 beat B6 and B8 beats B7, the last two by words too (§8). A new algorithm now has to beat B8, or B7 if it hears only two microphones. `words.py` still compares with B6 (§7.5). `validation` hasn't been used yet.
 
 ### Non-goals for v1
 
 - Real-time simulation
 - Movement and obstacles in the fitness score. They are planned as report-only scenes (§4.7)
-- Acoustic feedback from speaker to mic. The glasses need it, so it is planned for M5g
+- Acoustic feedback from speaker to mic in the fitness score. It has its own check (§5.4)
 - Neural networks on the chip's neural units. Networks that run on the main processor are welcome (§9.6)
 - Restoring sound localization
 - Any medical claim
@@ -62,7 +62,7 @@ scenes/*.toml
 [render.py]   Python: Pyroomacoustics + head responses -> cached stems
      |
      v
-cache/<scene_hash>/{target,noise}_{ear_good,mic_good,mic_deaf}.wav, ref.wav
+cache/<scene_hash>/{target,noise}_{ear_good,mic_*}.wav, ref.wav
      |
      |        candidate.rs  <---- OpenEvolve <---- Claude / Codex / Gemini
      |             |                   ^
@@ -87,7 +87,8 @@ open-cros-sim/
     crosim/                  # CLI: gen, gate, run, fitness, report
   python/
     render.py  score.py  evaluator.py  tune.py
-    network.py  train.py       # B6 and B7 (§9.6)
+    network.py  train.py       # B6, B7 and B8 (§9.6)
+    feedback.py                # the path from the speaker to the microphones (§5.4)
     speech_features.py         # part of B7's training goal (§9.6)
     confidence.py              # the word measure in the last stage (§7.5)
     recognize.py  words.py     # a second opinion on the scores (§7.5)
@@ -279,11 +280,14 @@ The open ear always uses KEMAR. The microphones have their own model, because gl
 | `sphere` | calculated for a point on a rigid sphere the size of a head | not built; the fallback if the EasyCom license gets in the way |
 | `glasses_measured` | measurements of our own glasses | before trusting any hardware claim |
 
-A model is one response file: a left and a right response for each direction. A new microphone position needs a new file, not new simulation code.
+A model is one response file: a response at each microphone for each direction. A new microphone position needs a new file, not new simulation code.
+
+**Two or five microphones.** The file holds left and right, or left, right, left rear, right rear and center. Programs know them by side: `good`, `deaf`, `good_rear`, `deaf_rear` and `center`, and the speaker is on the good side. Each pair is equalized by itself, so the front two sound the same in either file. With a file for two, the other three microphones hear only their own noise.
 
 How `glasses_atf` is made, by `import_easycom.py`:
 
-- **Position:** the Halo's manual shows a mic on the outside of each temple, just behind the hinge. EasyCom's left temple mic is 29 mm behind the front of the frame, which matches. Its right one is 60 mm back, so the right side here is a mirror image of the left. The front microphones of our own glasses are planned at the same 29 mm, and the rear ones at 60 mm.
+- **Position:** the Halo's manual shows a mic on the outside of each temple, just behind the hinge. EasyCom's left temple mic is 29 mm behind the front of the frame, which matches. Its right one is 60 mm back, so the right side here is a mirror image of the left. The front microphones of our own glasses are planned at the same 29 mm.
+- **The other three (M5g):** that right one, 60 mm back, is where our rear ones are planned, so it is the right rear, and its mirror image the left rear. EasyCom's front center one is our center one.
 - **Time:** the two sets of measurements start their clocks at different moments. EasyCom also measured the dummy head's ears, so its left ear is lined up with KEMAR's. They agree to within 47 µs, less than one sample.
 - **Level and tone:** equalized like KEMAR, so that the average over all directions is flat at 0 dB. This assumes that the real device corrects its microphones' average response. **[ASSUMED]**
 - **Checked:** sound from the front reaches the mics 0.17 ms before the ear. The shadow for a source at 90° is within about 2 dB of KEMAR's in every band, but for sources 30° to the far side it is much weaker at 2 to 4 kHz.
@@ -293,8 +297,8 @@ Add mic self-noise to the device path only. The Halo's T5838 mics are listed at 
 ### 5.2 Ear signal
 
 ```
-mic_x(n)  = target_mic_x(n) + g_snr * noise_mic_x(n) + self_noise_x(n)      x in {good, deaf}
-out       = algorithm(mic_good, mic_deaf)
+mic_x(n)  = target_mic_x(n) + g_snr * noise_mic_x(n) + self_noise_x(n)      x: each microphone
+out       = algorithm(mic_good, mic_deaf, mic_good_rear, mic_deaf_rear, mic_center)
 ear(n)    = target_ear_good(n) + g_snr * noise_ear_good(n)
             + limiter( (h_speaker * out)(n - L_fixed) )
 ```
@@ -327,6 +331,30 @@ Tests this needs:
 - A 0.6 m wide, 2 m tall panel halfway along a 3 m path loses about 12 dB at 4 kHz behind its middle, and about 6 dB at its edge.
 - Rendering twice gives identical files.
 
+### 5.4 From the speaker back to the microphones
+
+The speaker sits close to some of the microphones. If what it plays comes back to them and is amplified again, louder each time, the glasses whistle.
+
+**The path** is a JSON file with one response per microphone: its sound pressure, in taps at 16 kHz, when the ear hears an impulse of 1. `assets/feedback_placeholder.json` is used until the glasses are measured. `feedback.py` writes it, from distances estimated from photos and a point source in free air **[ASSUMED]**:
+
+| Microphone | Speaker, against how loud the ear hears it |
+|---|---|
+| `good_rear` | +7.4 dB |
+| `good` | -1.8 dB |
+| `center` | -9.1 dB |
+| `deaf`, `deaf_rear` | -20.2 dB |
+
+It can be wrong in both directions: the frame shields some microphones, and a hand near the ear sends more sound back.
+
+**The check.** `crosim` runs the real loop, block by block with the limiter, and finds the **margin**: how much louder the path could be before the program whistles, to within 1 dB. Below 0 it whistles on the path as it is. A whistle is at least 15 dB louder than what the program plays when nothing comes back, and 10 dB louder than the room at a microphone, in one 500 Hz band for a quarter of a second. `gate` tests this on three probes, and `run` also in the first scene of every template, because programs amplify noise and speech differently.
+
+- **On a measured path a program with under 1 dB of margin is rejected** (gate `feedback`). The path is measured if its file says `"measured": true`.
+- **On assumed values it is only reported,** like compute (§6.4).
+- **Scores leave feedback out,** so they stay comparable. `crosim run --closed-loop` lets the microphones hear the speaker, and shows what that costs.
+- **Tested against fixed amplifiers,** whose margin is known: it is found to within about 1 dB, also if they only play half the time.
+
+**Tried first and dropped:** measuring how much louder a faint sound gets on one trip around the loop. For a network that can be far off. A five-microphone network reached +5 dB that way without whistling, because its decisions depend on faint sound, and that never grows loud.
+
 ---
 
 ## 6. Candidate contract
@@ -346,10 +374,15 @@ pub type Out = [f32; BLOCK];
 
 #[repr(C)]
 pub struct Block {
-    pub good: [f32; BLOCK],
+    pub good: [f32; BLOCK],      // the speaker's side
     pub deaf: [f32; BLOCK],
+    pub good_rear: [f32; BLOCK],
+    pub deaf_rear: [f32; BLOCK],
+    pub center: [f32; BLOCK],
 }
 ```
+
+Programs from before M5g read only the first two, and play exactly what they did.
 
 A complete candidate (plain CROS):
 
@@ -409,6 +442,8 @@ End-to-end budget, mic to speaker: **5 ms**.
 
 `L_fixed` is therefore 3 ms, or 48 samples. The algorithm only ever receives the current block, so it cannot look ahead. It *can* add delay by buffering. The gate measures that by cross-correlating its output with each input while playing independent noise to the two sides, and rejects anything over 32 samples.
 
+It does this for all five microphones. A program that plays the same without the last three is only compared with the first two. Otherwise noise that it never used can resemble its output by chance: that made the gate reject an evolved program with 3 samples of delay for "1,594".
+
 **Programs that are silent on every probe** are measured in the scenes instead, during `crosim run`. Scene sound can't be correlated directly: speech resembles itself a few milliseconds later, and both microphones hear the same talkers. So each scene is played twice, the second time with independent noise 40 dB below each microphone, and the *change* in the output is correlated with that noise. A program is rejected if it is clearly late at any moment, if it is late over all moments together, or if its output follows neither input. Checked 2026-12-23 on 33 scenes:
 
 | Programs | Result |
@@ -431,6 +466,7 @@ At 1 ms per block:
 - **The target changed, the checks haven't.** The gate still builds for the Teensy's Cortex-M7, and `evolve/system_message.md` still allows 300,000 cycles. Change both before the next evolution run.
 - **B6 may not fit.** It takes about 185,000 instructions per block on the development computer, close to the new limit, and cycles on the chip can be more or fewer. If it doesn't fit, its network has to move to a neural unit.
 - **B7 almost certainly needs the neural unit.** It takes 351,064 instructions per block on the development computer (Apple M2, in the sandbox), against 184,945 for B6. The gap will be wider on the chip, because its network does 9 times the multiplications and the M2 does more of them at once. Speed and power on the neural unit are not measured.
+- **B8 takes about twice as much as B7:** 667,200 instructions per block, counted the same way. Its network is about the same size, but it reads five microphones and plays five filtered beams. It needs the neural unit too, and the filters around the network may have to get cheaper.
 
 - **In the loop:** instruction count on the host, from Valgrind in the sandbox, scaled by a measured factor. Until that factor exists, evolution uses the plain count.
 - **For finalists:** real cycle counts on the kit, using its DWT counter.
@@ -506,7 +542,7 @@ Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds
 
 ### 7.5 A second opinion: speech recognition
 
-A program that is trained or evolved on HASPI learns what HASPI likes, which is not always clearer speech. `recognize.py` therefore counts the words that a speech recognizer (Whisper `small.en`) gets right. No program here has been trained on it, but its `W` below guided the choice of B7's training goal and size. For B7, only Parakeet is independent.
+A program that is trained or evolved on HASPI learns what HASPI likes, which is not always clearer speech. `recognize.py` therefore counts the words that a speech recognizer (Whisper `small.en`) gets right. No program here has been trained on it, but its `W` below guided the choice of B7's training goal and size. For B7 and B8, only Parakeet is independent.
 
 **Result, 2026-12-23: HASPI puts the strongest programs too close together.** On 352 `screen` scenes, with words also counted on 396 `rank` scenes (7,467 words in all):
 
@@ -560,7 +596,8 @@ A program that is trained or evolved on HASPI learns what HASPI likes, which is 
 | B4 | B3 with parameters tuned by ordinary search | **the one to beat** |
 | B5 | per-frequency-band version of B3 | stronger evolution seed |
 | B6 | small neural network that sets band gains (§9.6) | is learning worth it? **Yes** |
-| B7 | B6 with a larger network, trained toward a speech model's features too (§9.6) | **the best so far** |
+| B7 | B6 with a larger network, trained toward a speech model's features too (§9.6) | the best with two microphones |
+| B8 | B7's method with five microphones and the feedback path (§9.6) | **the best so far** |
 | O1 | per-scene best of B0 and B2, chosen with the answer key | ceiling for simple switching |
 | O2 | ideal mask using the clean stems | rough ceiling for filtering |
 
@@ -643,6 +680,54 @@ With no device, Parakeet gets 2,276 words right. By situation, 68 scenes each:
 - **B7 gains most where voices compete,** and in noise from the front or all around.
 - **`cocktail_around` is unsolved.** Almost no words come through, with or without a device.
 - It is one training run with one seed.
+
+**B8, with five microphones, beats B7, 2026-12-25.** It was checked once on `select`, where nothing had to change. Then it was scored on these splits, and heard by Parakeet, once:
+
+| | B7 | B8 | Difference, 95% interval | B8 with feedback |
+|---|---|---|---|---|
+| `F` on `rank` (396 scenes) | +0.263 | **+0.362** | +0.083 to +0.117 | +0.322 |
+| `J` on `rank` | +0.233 | **+0.299** | +0.049 to +0.084 | +0.264 |
+| `W` on `rank` | +0.098 | **+0.142** | +0.035 to +0.053 | +0.127 |
+| Harmed on `rank` | 1.5% | 1.5% | | 2.8% |
+| `F` on `screen` (352 scenes) | +0.288 | **+0.400** | +0.095 to +0.129 | +0.351 |
+| Words right by Parakeet, both splits, of 8,209 | 4,043 | **4,761** | +7.2 to +10.4 points | 4,518 |
+| Margin to whistling, `screen` / `rank` | -4.4 / -9.4 dB | **+7.5 / +8.8 dB** | | |
+
+The last column and row use the assumed path (§5.4). There B7 whistles, and its `F` on `rank` falls to -0.655, far worse than no device.
+
+| Words right by Parakeet | No device | B7 | B8 | B8 against B7, points, 95% interval | B8 with feedback |
+|---|---|---|---|---|---|
+| `good_noise_deaf` | 48% | 57% | 52% | -8.7 to +0.0 | 52% |
+| `deaf_noise_good` | 5% | 42% | 48% | **+2.7 to +9.1** | 47% |
+| `front_noise_deaf` | 27% | 50% | 59% | **+5.2 to +13.8** | 53% |
+| `front_noise_good` | 9% | 46% | 56% | **+5.7 to +15.3** | 50% |
+| `front_diffuse` | 22% | 36% | 45% | **+4.9 to +14.1** | 42% |
+| `deaf_quiet` | 87% | 87% | 90% | +0.0 to +7.6 | 90% |
+| `front_quiet` | 91% | 91% | 94% | **+0.7 to +5.6** | 93% |
+| `cocktail_deaf` | 20% | 47% | 58% | **+5.1 to +15.7** | 55% |
+| `cocktail_good` | 12% | 50% | 55% | **+1.7 to +8.1** | 50% |
+| `cocktail_around` | 1% | 4% | 16% | **+7.0 to +18.5** | 12% |
+| `cocktail_turns` | 14% | 44% | 60% | **+11.4 to +20.9** | 58% |
+
+| B8 on `rank` | Mean delta | `W` |
+|---|---|---|
+| `good_noise_deaf` | +0.100 | -0.008 |
+| `deaf_noise_good` | +0.391 | +0.277 |
+| `front_noise_deaf` | +0.373 | +0.106 |
+| `front_noise_good` | +0.393 | +0.264 |
+| `front_diffuse` | +0.335 | +0.126 |
+| `deaf_quiet` | +0.218 | +0.031 |
+| `front_quiet` | +0.101 | +0.009 |
+| `cocktail_deaf` | +0.350 | +0.195 |
+| `cocktail_good` | +0.431 | +0.209 |
+| `cocktail_around` | +0.277 | +0.166 |
+| `cocktail_turns` | +0.430 | +0.184 |
+
+- **`cocktail_around` moves for the first time,** from 4% to 16% of the words. That is still far too few to follow a conversation.
+- **`good_noise_deaf` is the weak spot.** With the talker on the good side and noise on the deaf side, B8 is probably worse than B7. Why hasn't been looked into.
+- **Feedback costs about a third of the gain over B7,** by Parakeet's words, and B8 stays ahead of B7 without feedback: +4.3 to +7.4 points.
+- **Not taken apart:** B8 has more microphones, filters between them, and practice with feedback. Which part brings how much wasn't tested.
+- It is one training run with one seed, and it is scored with the simulated microphones and feedback path that it was trained on. Real glasses may cost it more.
 
 **Decided from the first results, 2026-12-22:**
 
@@ -835,7 +920,15 @@ Allowed to search but not told to, the model never did, in 4 iterations out of 4
 - **Training time** on an RTX 3060: 15 minutes for the first step and 85 for the second.
 - `train.py` has the same goal as the script that trained B7, checked by comparing scores and gradients on the same scenes. It draws scenes in a slightly different order, so it makes a similar network, not the same file.
 
-B6's and B7's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the microphones of our own glasses are measured.
+**B8, done in M5g.** B7's goal, bands, delay before gains take effect, and steps, with three changes:
+
+- **What it hears:** the level of 48 bands at each of the five microphones, and how alike each band is, timing included, between four pairs: the two sides, front and rear on either side, and the good side and the center.
+- **How it plays:** fixed filters of 32 taps, learned in training, mix the five microphones into five beams. The network sets the gain of each band of each beam. Gains alone can only add microphones up. Filters can also subtract one from another, which keeps out sound from one direction. The gate measures 19 samples of delay.
+- **Feedback in training:** in 3 of 4 scenes the microphones also hear the speaker, over the assumed path (§5.4) made 20 dB quieter to 3 dB louder. There is also a small cost when sound would come back less than 6 dB weaker than it was. Each microphone is off by about 1 dB and 0.05 samples at random, so that no beam relies on a perfect match.
+
+It has 352 units, 1,051,056 parameters, 1,077,376 bytes of weights and 38,980 bytes of state. It has fewer units than B7 because the limit on tables (§6.2) leaves no room for more. Training took 51 minutes for the first step and 108 for the second, on the RTX 3060. After the first step `F` on `select` was +0.235, after the second +0.414, against +0.339 for B7.
+
+B6's, B7's and B8's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the microphones of our own glasses are measured.
 
 ---
 
@@ -946,15 +1039,20 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - **Done 2026-12-24: yes, on both counts.** `F` on `rank` is +0.263 against +0.200, and Parakeet gets 4,043 of 8,209 words right against 3,608 (+4.2 to +6.4 points). Results are in §8, the method in §9.6
 - **Left open:** speed and power on the glasses (M7), `cocktail_around`, and whether B7 becomes an evolution seed
 
-**M5g: Five microphones and feedback** (not started)
+**M5g: Five microphones and feedback**
 
-Today every program gets one left and one right signal, B6 and B7 included. To do, for the five microphones in [GLASSES.md](../GLASSES.md):
-- [ ] **Renderer:** bring in the five-microphone version. It works on the branch `mic-comparison`, where it was used only to [compare ideal filters](../PROGRESS.md#results-worth-knowing)
-- [ ] **Program interface:** pass five signals, and keep two-microphone programs working
-- [ ] **Runner and gates:** feed and test programs with five signals
-- [ ] **Feedback:** a path from the speaker back to each microphone, with placeholder values until the glasses are measured
-- [ ] **Training:** teach a network with five microphones, the way B7 was trained (§9.6)
+For the five microphones in [GLASSES.md](../GLASSES.md):
+- [x] **Renderer:** bring in the five-microphone version from the branch `mic-comparison`, where it was used only to [compare ideal filters](../PROGRESS.md#results-worth-knowing)
+- [x] **Program interface:** pass five signals, and keep two-microphone programs working
+- [x] **Runner and gates:** feed and test programs with five signals
+- [x] **Feedback:** a path from the speaker back to each microphone, with placeholder values until the glasses are measured
+- [x] **Training:** teach a network with five microphones, the way B7 was trained (§9.6)
 - *Done when:* every two-microphone program keeps its score, a five-microphone network is trained and scored on every stratum, and a program that whistles on the measured feedback path is rejected
+- **Done 2026-12-25, except that nothing is measured yet:**
+  - **Same scores:** B1 to B7 and two evolved programs play the same sound as before, byte for byte, in the scenes they were rerun on. B2, B4 to B7 and the evolved two were rerun on all of `screen` and `rank`, B1 and B3 on `screen`
+  - **Five microphones:** B8 beats B7 on `rank` by +0.099 in `F`, and by 4,761 words to 4,043 with Parakeet. Every stratum is in §8, the method in §9.6
+  - **Whistling:** the gate rejects it on a path marked as measured, and tests prove it with made-up paths. The path of our glasses can only be measured in step 3 of GLASSES.md
+- **Left open:** the real feedback path, speed and power on the glasses (M7), and `good_noise_deaf`
 
 **M6: Does evolution help?**
 - Compare the best evolved program with B4 on validation, giving tuning the same number of evaluations
@@ -971,7 +1069,7 @@ Today every program gets one left and one right signal, B6 and B7 included. To d
 
 ## 13. Open questions
 
-1. What are the real delay, speaker response and speaker-to-microphone path of our glasses? (M5g, M7)
+1. What are the real delay, speaker response and speaker-to-microphone path of our glasses? (M7, and step 3 of GLASSES.md) M5g uses assumed values for the path (§5.4).
 2. Do HASPI gains match what one-ear listeners report?
 3. Is 16 kHz enough? It keeps sound up to 8 kHz and halves the compute compared with 32 kHz.
 4. Can compass and accelerometer data help choose the target? The Halo hardware page lists no gyroscope. Nick's Answer: Yes a compass and accelerometer can help choose the target. If the Halo does not have one, I will build the smart glasses solution that does have it. **Since then:** our own glasses replaced the Halo, and no such sensor is in their plan yet. **Next:** M5e gives algorithms the head's direction as an input, since it only matters once heads turn.

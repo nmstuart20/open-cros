@@ -3,7 +3,8 @@
     uv run render.py ../cache/screen.jsonl --sources ../data/dev/sources.toml
 
 Writes `{target,noise}_{ear_good,mic_good,mic_deaf}.wav` and `ref.wav` to
-`<cache>/<scene hash>/`, all float32 in pascals. The noise stems are stored at 0 dB
+`<cache>/<scene hash>/`, all float32 in pascals. A response file with five microphones
+adds `mic_good_rear`, `mic_deaf_rear` and `mic_center`. The noise stems are stored at 0 dB
 SNR, so the mixer applies `10 ** (-snr_db / 20)`. Levels and SNR are set at the center
 of the head with the head absent, reverberation included.
 """
@@ -54,13 +55,19 @@ def rms(x):
 
 
 class Head:
-    """Responses at two points on a head, its ears or the microphones of a pair of
-    glasses, for each measured direction. The listener faces +x."""
+    """Responses at points on a head, for each measured direction: its ears, or the
+    microphones of a pair of glasses. The listener faces +x.
+
+    The points are left and right, then maybe left rear, right rear and center."""
 
     def __init__(self, path):
         sofa = MeasuredDirectivityFile(path, fs=None)
-        # (direction, side, sample); side 0 is left. test_render.py checks that.
-        self.irs = equalize(sofa.impulse_responses.astype(np.float64), int(sofa.fs))
+        # (direction, point, sample); point 0 is left. test_render.py checks that.
+        irs = sofa.impulse_responses.astype(np.float64)
+        # Each pair by itself, so that it sounds the same whatever else is in the file.
+        pairs = [irs[:, i : i + 2].copy() for i in range(0, irs.shape[1], 2)]
+        fs = int(sofa.fs)
+        self.irs = np.concatenate([equalize(pair, fs) for pair in pairs], axis=1)
         azimuth, colatitude, _ = sofa.source_locs
         self.directions = unit_vectors(azimuth, colatitude)
         self._tree = KDTree(self.directions)
@@ -113,9 +120,10 @@ def diffuse_field_eq(irs, n_fft=4096, taps=256):
 
 
 def room_responses(head, room_m, absorption, max_order, listener, source, longest_s):
-    """Impulse responses from one source to `[left, right, head center]`.
+    """Impulse responses from one source to each point of `head`, `[left, right]` for
+    ears, and then to the center of the head.
 
-    Also returns the arrival time of the direct sound on each side, in samples.
+    Also returns the arrival time of the direct sound at each point, in samples.
 
     Equal to Pyroomacoustics with a measured directivity on each side, apart from the
     high-pass filter, but sums all
@@ -142,7 +150,8 @@ def room_responses(head, room_m, absorption, max_order, listener, source, longes
     n_train = int(delay_s.max() * FS) + FRAC_DELAY
     n_ir = head.irs.shape[-1]
     n_fft = 2 ** int(np.ceil(np.log2(n_train + n_ir)))
-    spectrum = np.zeros((3, n_fft // 2 + 1), dtype=np.complex128)
+    points = head.irs.shape[1]
+    spectrum = np.zeros((points + 1, n_fft // 2 + 1), dtype=np.complex128)
 
     by_direction = np.argsort(direction, kind="stable")
     used, starts = np.unique(direction[by_direction], return_index=True)
@@ -158,8 +167,8 @@ def room_responses(head, room_m, absorption, max_order, listener, source, longes
             1,  # one thread, so the sum always runs in the same order
         )
         train = np.fft.rfft(train, n_fft)
-        spectrum[:2] += train * np.fft.rfft(head.irs[d], n_fft, axis=-1)
-        spectrum[2] += train
+        spectrum[:points] += train * np.fft.rfft(head.irs[d], n_fft, axis=-1)
+        spectrum[points] += train
 
     responses = np.fft.irfft(spectrum, n_fft)[:, lead : n_train + n_ir]
     responses = sosfilt(HIGH_PASS, responses)
@@ -190,6 +199,18 @@ def read_source(root, placed):
     if np.issubdtype(audio.dtype, np.integer):
         return audio / -float(np.iinfo(audio.dtype).min)
     return audio.astype(np.float64)
+
+
+def places(deaf_side, points):
+    """Where each microphone is among the points of a `Head`, by the names that
+    `cros_abi::Block` has for them."""
+    deaf, good = (0, 1) if deaf_side == "left" else (1, 0)
+    where = {"good": good, "deaf": deaf}
+    if points == 5:
+        where |= {"good_rear": 2 + good, "deaf_rear": 2 + deaf, "center": 4}
+    elif points != 2:
+        raise ValueError(f"expected 2 or 5 microphones, not {points}")
+    return where
 
 
 def render(scene, root, head, mics):
@@ -227,12 +248,13 @@ def render(scene, root, head, mics):
         return at_ears, at_mics, dry
 
     pressure = P_REF * 10 ** (scene["target_level_db_spl"] / 20)
-    left_is_deaf = scene["deaf_side"] == "left"
-    deaf, good, center = (0, 1, 2) if left_is_deaf else (1, 0, 2)
+    points = mics.irs.shape[1]
+    where = places(scene["deaf_side"], points)
+    good, center = where["good"], 2
 
     # Levels are set at the center of the head, so they don't depend on `mics`. Each
     # talker has the target level during their own turns.
-    target, target_at_mics = np.zeros((3, samples)), np.zeros((3, samples))
+    target, target_at_mics = np.zeros((3, samples)), np.zeros((points + 1, samples))
     ref = np.zeros(samples)
     for placed in [scene["target"], *scene.get("more_targets", [])]:
         at_ears, at_mics, dry = play(placed)
@@ -242,7 +264,7 @@ def render(scene, root, head, mics):
         target_at_mics += at_mics * gain
         ref += dry * (pressure / rms(dry[talking]))
 
-    noise, noise_at_mics = np.zeros((3, samples)), np.zeros((3, samples))
+    noise, noise_at_mics = np.zeros((3, samples)), np.zeros((points + 1, samples))
     for placed in scene["noise"]:
         at_ears, at_mics, _ = play(placed)
         level = rms(at_ears[center]) / 10 ** (placed.get("level_db", 0.0) / 20)
@@ -251,15 +273,10 @@ def render(scene, root, head, mics):
     gain = pressure / rms(noise[center])
     noise, noise_at_mics = noise * gain, noise_at_mics * gain
 
-    stems = {
-        "target_ear_good": target[good],
-        "target_mic_good": target_at_mics[good],
-        "target_mic_deaf": target_at_mics[deaf],
-        "noise_ear_good": noise[good],
-        "noise_mic_good": noise_at_mics[good],
-        "noise_mic_deaf": noise_at_mics[deaf],
-        "ref": ref,
-    }
+    stems = {"ref": ref, "target_ear_good": target[good], "noise_ear_good": noise[good]}
+    for name, point in where.items():
+        stems[f"target_mic_{name}"] = target_at_mics[point]
+        stems[f"noise_mic_{name}"] = noise_at_mics[point]
     if not all(np.isfinite(stem).all() for stem in stems.values()):
         raise ValueError("a recording is silent where the scene uses it")
     return stems

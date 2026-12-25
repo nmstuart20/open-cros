@@ -10,6 +10,7 @@ use std::{
 use crosim::{
     Failure,
     build::build,
+    feedback::Feedback,
     gate::{self, Passed, Place},
     host::play,
 };
@@ -18,7 +19,11 @@ const PLAIN_CROS: &str = include_str!("../../../candidates/b2_plain_cros.rs");
 const LIMIT: Duration = Duration::from_secs(120);
 
 fn check(source: &str) -> Result<Passed, Failure> {
-    gate::check(&source.into(), Place::Here)
+    check_on(source, &Feedback::load(None, 0.0).unwrap())
+}
+
+fn check_on(source: &str, feedback: &Feedback) -> Result<Passed, Failure> {
+    gate::check(&source.into(), Place::Here, feedback)
 }
 
 fn gate_path(path: &Path) -> Output {
@@ -57,7 +62,8 @@ fn every_checked_in_candidate_passes() {
             continue;
         }
         // Their weights are not in the repository. test_network.py checks them with others.
-        let learned = path.ends_with("b6_network.rs") || path.ends_with("b7_network.rs");
+        let learned = ["b6_network.rs", "b7_network.rs", "b8_network.rs"];
+        let learned = learned.iter().any(|name| path.ends_with(name));
         if learned && !path.with_extension("weights").exists() {
             continue;
         }
@@ -188,9 +194,9 @@ fn assert_fails(source: &str, expected_gate: &str, expected: &str) {
 }
 
 #[test]
-fn delay_is_measured_exactly_on_either_side() {
+fn delay_is_measured_exactly_on_every_microphone() {
     assert_eq!(check(PLAIN_CROS).unwrap().facts.delay, Some(0));
-    for side in ["deaf", "good"] {
+    for side in ["deaf", "good", "deaf_rear", "good_rear", "center"] {
         assert_eq!(check(&delaying(side, 32)).unwrap().facts.delay, Some(32));
         assert_fails(&delaying(side, 33), "delay", "adds 33 samples");
     }
@@ -200,6 +206,12 @@ fn delay_is_measured_exactly_on_either_side() {
 fn delay_cannot_be_hidden() {
     // Longer than the search range.
     assert_fails(&delaying("deaf", 4000), "delay", "does not follow");
+    // Of one microphone out of five, while the others are on time.
+    let one_of_five = delaying("center", 40).replace(
+        "y[n] = self.line[self.at];",
+        "y[n] = 0.2 * (self.line[self.at] + x.good[n] + x.deaf[n] + x.good_rear[n] + x.deaf_rear[n]);",
+    );
+    assert_fails(&one_of_five, "delay", "adds 40 samples");
     // Only when the good side is quiet.
     let sometimes = delaying("deaf", 40).replace(
         "y[n] = self.line[self.at];",
@@ -264,13 +276,16 @@ fn panics_and_stack_overflow_are_rejected() {
 fn an_endless_loop_times_out() {
     let source = processing("loop { core::hint::spin_loop(); }");
     let built = build(&source.as_str().into(), LIMIT).unwrap();
-    let silence = [0.0; 16];
-    let result = play(&built.host, &silence, &silence, Duration::from_secs(1));
-    let Err(Failure::Rejected { gate, detail }) = result else {
-        panic!("an endless loop finished");
-    };
-    assert_eq!(gate, "run");
-    assert!(detail.contains("did not finish"), "{detail}");
+    let silence = std::array::from_fn(|_| vec![0.0; 16]);
+    let feedback = Feedback::load(None, 0.0).unwrap();
+    for feedback in [None, Some(&feedback)] {
+        let result = play(&built.host, &silence, feedback, Duration::from_secs(1));
+        let Err(Failure::Rejected { gate, detail }) = result else {
+            panic!("an endless loop finished");
+        };
+        assert_eq!(gate, "run");
+        assert!(detail.contains("did not finish"), "{detail}");
+    }
 }
 
 #[test]
@@ -331,4 +346,67 @@ fn the_candidate_must_build_for_the_target() {
     // Fine on a 64-bit computer, but the Cortex-M has 32-bit addresses.
     let source = with("pub const N: usize = 1 << 40;");
     assert_fails(&source, "build", "overflow");
+}
+
+/// Plays one microphone at a fixed gain.
+fn amplifying(microphone: &str, gain_db: f64) -> String {
+    let gain = 10f64.powf(gain_db / 20.0);
+    processing(&format!(
+        "for n in 0..BLOCK {{ y[n] = (x.{microphone}[n] * {gain:?}).clamp(-1.0, 1.0); }}"
+    ))
+}
+
+#[test]
+fn a_program_that_whistles_is_rejected_on_a_measured_path_only() {
+    // 6 dB weaker at this microphone than at the ear.
+    let mut path = Feedback::load(None, 0.0).unwrap();
+    path.responses.good_rear = vec![0.0, 0.5];
+    for (gain_db, whistles) in [(3.0, false), (9.0, true)] {
+        let source = amplifying("good_rear", gain_db);
+        path.measured = false;
+        let found = check_on(&source, &path).unwrap().facts.feedback_margin_db;
+        assert!((found - (6.0 - gain_db)).abs() < 1.2, "{found}");
+        path.measured = true;
+        match check_on(&source, &path) {
+            Ok(_) => assert!(!whistles),
+            Err(Failure::Rejected { gate, detail }) => {
+                assert!(
+                    whistles && gate == "feedback" && detail.starts_with("whistles"),
+                    "{detail}"
+                );
+            }
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+    // The same gain on a microphone that hears little of the speaker is fine.
+    assert!(check_on(&amplifying("deaf", 9.0), &path).is_ok());
+}
+
+#[test]
+fn the_command_reads_a_measured_path() {
+    let folder = tempfile::tempdir().unwrap();
+    let candidate = folder.path().join("candidate.rs");
+    fs::write(&candidate, amplifying("good", 9.0)).unwrap();
+    let mut path = Feedback::load(None, 0.0).unwrap();
+    let mut gate_on = |measured: bool, extra: &[&str]| {
+        path.measured = measured;
+        let file = folder.path().join("path.json");
+        fs::write(&file, serde_json::to_string(&path).unwrap()).unwrap();
+        Command::new(env!("CARGO_BIN_EXE_crosim"))
+            .arg("gate")
+            .arg(&candidate)
+            .arg("--feedback")
+            .arg(&file)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let assumed = gate_on(false, &[]);
+    let stdout = String::from_utf8_lossy(&assumed.stdout);
+    assert!(
+        assumed.status.success() && stdout.contains("whistles, by"),
+        "{assumed:?}"
+    );
+    assert_rejected(&gate_on(true, &[]), "rejected (feedback): whistles");
+    assert!(gate_on(true, &["--feedback-db", "-20"]).status.success());
 }

@@ -4,7 +4,7 @@
 
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
 
-use cros_abi::FS;
+use cros_abi::{FS, MICS};
 use rand_chacha::{
     ChaCha8Rng,
     rand_core::{Rng, SeedableRng},
@@ -29,14 +29,19 @@ const RELEASE_S: f64 = 0.1;
 /// 26 dB SPL per microphone, from the Halo's T5838 (SPEC §5.1).
 const SELF_NOISE_PA: f64 = 3.990_5e-4;
 
-/// Rendered sound at the good ear and at the two microphones, noise at 0 dB SNR.
+/// What each microphone hears, in the order of `cros_abi::Block`.
+pub type Signals = [Vec<f32>; MICS];
+
+/// Where the first two are in `Signals`.
+pub const GOOD: usize = 0;
+pub const DEAF: usize = 1;
+
+/// Rendered sound at the good ear and at the microphones, noise at 0 dB SNR.
 pub struct Stems {
     pub target_ear_good: Vec<f32>,
-    pub target_mic_good: Vec<f32>,
-    pub target_mic_deaf: Vec<f32>,
     pub noise_ear_good: Vec<f32>,
-    pub noise_mic_good: Vec<f32>,
-    pub noise_mic_deaf: Vec<f32>,
+    pub target_mics: Signals,
+    pub noise_mics: Signals,
 }
 
 impl Stems {
@@ -47,30 +52,28 @@ impl Stems {
 
     /// O2's output, in digital full scale (see `oracle`).
     pub fn ideal_mask(&self, snr_db: f64, gain_db: f64) -> Vec<f32> {
-        let silence = vec![0.0; self.noise_mic_deaf.len()];
-        let noise = mix(&silence, &self.noise_mic_deaf, snr_db);
+        let silence = vec![0.0; self.noise_mics[DEAF].len()];
+        let noise = mix(&silence, &self.noise_mics[DEAF], snr_db);
         let gain = libm::pow(10.0, gain_db / 20.0) / f64::from(FULL_SCALE_PA);
-        ideal_mask(&self.target_mic_deaf, &noise, gain)
+        ideal_mask(&self.target_mics[DEAF], &noise, gain)
             .into_iter()
             .map(|y| y.clamp(-1.0, 1.0))
             .collect()
     }
 
-    /// What the two microphones hear, `(good, deaf)`, in digital full scale.
-    pub fn microphones(&self, snr_db: f64, seed: u32) -> (Vec<f32>, Vec<f32>) {
+    /// What the microphones hear, in digital full scale. Their own noise is drawn one
+    /// microphone after another, so each one's doesn't depend on how many follow.
+    pub fn microphones(&self, snr_db: f64, seed: u32) -> Signals {
         let mut rng = ChaCha8Rng::seed_from_u64(u64::from(seed));
-        let mut microphone = |target: &[f32], noise: &[f32]| -> Vec<f32> {
-            mix(target, noise, snr_db)
+        std::array::from_fn(|m| {
+            mix(&self.target_mics[m], &self.noise_mics[m], snr_db)
                 .into_iter()
                 .map(|x| {
                     let x = f64::from(x) + SELF_NOISE_PA * gaussian(&mut rng);
                     (x as f32 / FULL_SCALE_PA).clamp(-1.0, 1.0)
                 })
                 .collect()
-        };
-        let good = microphone(&self.target_mic_good, &self.noise_mic_good);
-        let deaf = microphone(&self.target_mic_deaf, &self.noise_mic_deaf);
-        (good, deaf)
+        })
     }
 }
 
@@ -86,14 +89,37 @@ fn mix(target: &[f32], noise: &[f32], snr_db: f64) -> Vec<f32> {
 /// Adds the algorithm's output to the open ear, through the speaker, the limiter
 /// and `delay` samples outside the algorithm, normally `FIXED_DELAY`.
 pub fn aided(unaided: &[f32], output: &[f32], delay: usize) -> Vec<f32> {
-    let mut speaker = Speaker::new();
-    let mut limiter = Limiter::new();
-    let device: Vec<f32> = output
-        .iter()
-        .map(|&y| limiter.process(speaker.process(y) * FULL_SCALE_PA))
-        .collect();
+    let mut device = Output::new();
+    let device: Vec<f32> = output.iter().map(|&y| device.process(y)).collect();
     let delayed = std::iter::repeat_n(&0.0, delay).chain(&device);
     unaided.iter().zip(delayed).map(|(x, y)| x + y).collect()
+}
+
+/// Everything after the algorithm except the delay: from digital full scale to pascals at
+/// the ear.
+pub struct Output {
+    speaker: Speaker,
+    limiter: Limiter,
+}
+
+impl Output {
+    pub fn new() -> Self {
+        Self {
+            speaker: Speaker::new(),
+            limiter: Limiter::new(),
+        }
+    }
+
+    pub fn process(&mut self, y: f32) -> f32 {
+        self.limiter
+            .process(self.speaker.process(y) * FULL_SCALE_PA)
+    }
+}
+
+impl Default for Output {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Flat from 200 Hz to 7 kHz. **Assumed** (SPEC §5.2).
@@ -241,45 +267,51 @@ mod tests {
         assert!((ceiling_db - 85.0).abs() < 0.001);
     }
 
+    /// The same level at every sample of a microphone.
+    fn steady(levels: [f32; MICS]) -> Signals {
+        levels.map(|level| vec![level; FS])
+    }
+
     #[test]
     fn microphones_add_only_their_own_noise() {
-        let silent = || vec![0.0; FS];
+        let mut target_mics = steady([0.0; MICS]);
+        target_mics[DEAF] = tone(1000.0, 0.1);
         let stems = Stems {
-            target_ear_good: silent(),
-            target_mic_good: silent(),
-            target_mic_deaf: tone(1000.0, 0.1),
-            noise_ear_good: silent(),
-            noise_mic_good: silent(),
-            noise_mic_deaf: silent(),
+            target_ear_good: vec![0.0; FS],
+            noise_ear_good: vec![0.0; FS],
+            target_mics,
+            noise_mics: steady([0.0; MICS]),
         };
-        let (good, deaf) = stems.microphones(0.0, 7);
-        let self_noise_db = 20.0 * (rms(&good) * f64::from(FULL_SCALE_PA) / 20e-6).log10();
-        assert!((self_noise_db - 26.0).abs() < 0.2, "{self_noise_db}");
-        assert!((rms(&deaf) * f64::from(FULL_SCALE_PA) - 0.1 / 2f64.sqrt()).abs() < 1e-3);
+        let heard = stems.microphones(0.0, 7);
+        for m in (0..MICS).filter(|&m| m != DEAF) {
+            let self_noise_db = 20.0 * (rms(&heard[m]) * f64::from(FULL_SCALE_PA) / 20e-6).log10();
+            assert!((self_noise_db - 26.0).abs() < 0.2, "{self_noise_db}");
+            assert!(heard[..m].iter().all(|other| *other != heard[m]));
+        }
+        assert!((rms(&heard[DEAF]) * f64::from(FULL_SCALE_PA) - 0.1 / 2f64.sqrt()).abs() < 1e-3);
 
-        assert_eq!(stems.microphones(0.0, 7).0, good);
-        assert_ne!(stems.microphones(0.0, 8).0, good);
+        assert_eq!(stems.microphones(0.0, 7), heard);
+        assert_ne!(stems.microphones(0.0, 8)[GOOD], heard[GOOD]);
         // Neither self-noise nor the sound at a microphone reaches the open ear directly.
         assert!(stems.unaided(0.0).iter().all(|&x| x == 0.0));
     }
 
     #[test]
     fn snr_scales_the_noise() {
+        let levels = [0.2, 0.4, 0.3, 0.5, 0.6];
         let stems = Stems {
             target_ear_good: vec![0.0; FS],
-            target_mic_good: vec![0.0; FS],
-            target_mic_deaf: vec![0.0; FS],
             noise_ear_good: vec![0.1; FS],
-            noise_mic_good: vec![0.2; FS],
-            noise_mic_deaf: vec![0.4; FS],
+            target_mics: steady([0.0; MICS]),
+            noise_mics: steady(levels),
         };
         assert!((stems.unaided(20.0)[0] - 0.01).abs() < 1e-7);
         assert!((stems.unaided(-6.0)[0] - 0.1995).abs() < 1e-4);
 
         // Each microphone hears its own stem.
-        let (good, deaf) = stems.microphones(20.0, 7);
-        for (heard, expected) in [(good, 0.02), (deaf, 0.04)] {
-            assert!((rms(&heard) * f64::from(FULL_SCALE_PA) - expected).abs() < 1e-4);
+        for (heard, level) in stems.microphones(20.0, 7).iter().zip(levels) {
+            let expected = f64::from(level) / 10.0;
+            assert!((rms(heard) * f64::from(FULL_SCALE_PA) - expected).abs() < 1e-4);
         }
     }
 }

@@ -3,9 +3,10 @@
     uv run import_easycom.py path/to/Device_ATFs_v2.h5 ../data/glasses.sofa
 
 EasyCom measured four microphones on a glasses frame and one in each ear of a dummy
-head, from 1,020 directions. Its left temple microphone sits just behind the hinge,
-where the Halo's are. The right one sits further back, so the right side here is a
-mirror image of the left. The same input always gives the same file.
+head, from 1,020 directions. Three of them are close to where ours are planned
+(GLASSES.md): the left temple one just behind the hinge, the right temple one further back,
+and the one at the front, in the center. The missing side of either pair is a mirror image
+of the other. The same input always gives the same file.
 """
 
 import argparse
@@ -18,7 +19,8 @@ from scipy.signal import resample_poly
 from render import DEFAULT_HEAD, FS, Head, equalize, sha256, unit_vectors
 
 EASYCOM_SHA256 = "84c5de7ac54e5351e0dcd6afc2637622f7da090e73097b916f8d19a7565757fd"
-LEFT_TEMPLE, LEFT_EAR = 0, 4  # channels, counted from 0
+# Channels, counted from 0.
+LEFT_TEMPLE, FRONT_CENTER, RIGHT_REAR, LEFT_EAR = 0, 1, 3, 4
 
 
 def read_easycom(path):
@@ -65,8 +67,8 @@ def lag_behind(head, ear_irs, directions, fs):
 
 
 def write_sofa(path, irs, azimuth, colatitude, fs, about):
-    """Writes (direction, side, sample) responses; side 0 is left."""
-    count, sides, samples = irs.shape
+    """Writes (direction, point, sample) responses, in the order of `render.Head`."""
+    count, points, samples = irs.shape
     if colatitude.max() <= np.pi / 2:
         # Pyroomacoustics would then take the elevations for colatitudes.
         raise ValueError("at least one direction must be below the horizon")
@@ -85,7 +87,7 @@ def write_sofa(path, irs, azimuth, colatitude, fs, about):
             }
             | about
         )
-        for name, size in zip("ICRENM", [1, 3, sides, 1, samples, count], strict=True):
+        for name, size in zip("ICRENM", [1, 3, points, 1, samples, count], strict=True):
             file.createDimension(name, size)
 
         def add(name, dimensions, values, **attributes):
@@ -97,7 +99,7 @@ def write_sofa(path, irs, azimuth, colatitude, fs, about):
         add("ListenerPosition", "IC", [[0, 0, 0]], **meters)
         add("ListenerUp", "IC", [[0, 0, 1]])
         add("ListenerView", "IC", [[1, 0, 0]], **meters)
-        add("ReceiverPosition", "RCI", np.zeros((sides, 3, 1)), **meters)
+        add("ReceiverPosition", "RCI", np.zeros((points, 3, 1)), **meters)
         add("EmitterPosition", "ECI", np.zeros((1, 3, 1)), **meters)
         # The renderer uses only the direction, so the distance is a placeholder.
         position = [np.degrees(azimuth), 90 - np.degrees(colatitude), np.ones(count)]
@@ -106,7 +108,7 @@ def write_sofa(path, irs, azimuth, colatitude, fs, about):
         add("SourcePosition", "MC", position, Type="spherical", Units=units)
         add("Data.IR", "MRN", irs)
         add("Data.SamplingRate", "I", [fs], Units="hertz")
-        add("Data.Delay", "IR", np.zeros((1, sides)))
+        add("Data.Delay", "IR", np.zeros((1, points)))
 
 
 def main():
@@ -128,15 +130,17 @@ def main():
         f"with a spread of {np.std(lag) * 1e6:.0f} us; shifting by {-shift} samples"
     )
 
-    left = irs[:, LEFT_TEMPLE]
-    pair = np.stack([left, mirrored(left, azimuth, colatitude)], axis=1)
-    pair = np.pad(pair, [(0, 0), (0, 0), (max(0, -shift), 0)])[..., max(0, shift) :]
+    left, rear = irs[:, LEFT_TEMPLE], irs[:, RIGHT_REAR]
+    other_left, other_rear = (mirrored(x, azimuth, colatitude) for x in (left, rear))
+    mics = [left, other_left, other_rear, rear, irs[:, FRONT_CENTER]]
+    mics = np.stack(mics, axis=1)
+    mics = np.pad(mics, [(0, 0), (0, 0), (max(0, -shift), 0)])[..., max(0, shift) :]
     about = {
-        "Title": "Glasses microphones just behind the hinges, right side mirrored",
-        "Origin": "EasyCom, Device_ATFs_v2.h5, channel 1",
+        "Title": "Glasses microphones: left, right, left rear, right rear, front center",
+        "Origin": "EasyCom, Device_ATFs_v2.h5, channels 1, 4 and 2, the rest mirrored",
         "License": "CC BY-NC 4.0",
     }
-    write_sofa(args.out, pair, azimuth, colatitude, fs, about)
+    write_sofa(args.out, mics, azimuth, colatitude, fs, about)
     print(f"wrote {args.out}, SHA-256 {sha256(args.out.read_bytes())}")
 
 

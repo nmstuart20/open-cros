@@ -10,11 +10,13 @@ from network import (
     BANDS,
     BINS,
     FEATURES,
+    FIVE_HIDDEN,
     FRAME,
     FS,
     HIDDEN,
     HOP,
     TAPS,
+    FiveNetwork,
     Network,
     band_centers,
     band_weights,
@@ -30,21 +32,29 @@ def noise(seed, *shape):
     )
 
 
-def network(hidden=HIDDEN):
+def network(hidden=HIDDEN, kind=Network):
     """Untrained, but with inputs of a sensible size."""
     torch.manual_seed(0)
-    net = Network(hidden)
-    net.mean[: 2 * BANDS] = -6.0
+    net = kind(hidden)
+    net.mean[: net.mics * BANDS] = -6.0
     net.scale[:] = 0.7
+    if kind is FiveNetwork:
+        # Beams that mix everything, some of it upside down.
+        net.beams.data += 0.2 * torch.randn_like(net.beams)
     return net
 
 
 @pytest.mark.parametrize(
-    ("name", "hidden"), [("b6_network", HIDDEN), ("b7_network", 384)]
+    ("name", "hidden", "kind"),
+    [
+        ("b6_network", HIDDEN, Network),
+        ("b7_network", 384, Network),
+        ("b8_network", FIVE_HIDDEN, FiveNetwork),
+    ],
 )
-def test_the_rust_candidate_plays_the_same(tmp_path, name, hidden):
+def test_the_rust_candidate_plays_the_same(tmp_path, name, hidden, kind):
     source = LAB / f"candidates/{name}.rs"
-    net = network(hidden)
+    net = network(hidden, kind)
     weights = tmp_path / f"{name}.weights"
     weights.write_bytes(net.to_bytes())
     net.round_to_file()
@@ -59,26 +69,46 @@ def test_the_rust_candidate_plays_the_same(tmp_path, name, hidden):
     )
     # Loud and quiet in turn, so that the gains move.
     loud = np.where(np.arange(2 * FS) // 4000 % 2, 0.02, 0.001).astype(np.float32)
-    good, deaf = noise(1, 2, 2 * FS) * torch.from_numpy(loud)
-    blocks = np.stack([good.reshape(-1, 16), deaf.reshape(-1, 16)], axis=1)
+    mics = noise(1, 5, 2 * FS) * torch.from_numpy(loud)
+    blocks = mics.reshape(5, -1, 16).transpose(0, 1).numpy()
     host = LAB / "target/test-network/release/candidate-host"
     played = subprocess.run([host], input=blocks.tobytes(), stdout=-1, check=True)
     played = np.frombuffer(played.stdout, dtype="<f4")
     with torch.no_grad():
-        expected = net(good[None], deaf[None])[0].numpy()
+        expected = net(mics[None])[0].numpy()
     assert np.abs(expected).max() > 0.01
     assert np.abs(played - expected).max() < 1e-5
 
 
-def test_later_sound_changes_nothing_earlier():
-    net = network()
-    good, deaf = noise(2, 2, 1, 4096) * 0.01
-    changed = deaf.clone()
-    changed[:, 2048:] = 0
+@pytest.mark.parametrize("kind", [Network, FiveNetwork])
+def test_later_sound_changes_nothing_earlier(kind):
+    net = network(kind=kind)
+    mics = noise(2, 1, 5, 4096) * 0.01
+    changed = mics.clone()
+    changed[:, 1:, 2048:] = 0
     with torch.no_grad():
-        before, after = net(good, deaf), net(good, changed)
+        before, after = net(mics), net(changed)
     assert torch.equal(before[:, :2048], after[:, :2048])
     assert not torch.equal(before, after)
+
+
+@pytest.mark.parametrize("kind", [Network, FiveNetwork])
+def test_the_gain_from_each_microphone(kind):
+    """What the loop gain in training is worked out from, against a tone played through."""
+    net = network(kind=kind)
+    bin, size = 40, 4096
+    with torch.no_grad():
+        taps = net.filters(noise(5, 1, 5, size) * 0.01)[:, 20:21].repeat(
+            1, size // HOP, 1, 1
+        )
+        for mic in range(net.mics):
+            mics = torch.zeros(1, 5, size)
+            mics[0, mic] = 0.01 * torch.cos(
+                2 * np.pi * bin / FRAME * torch.arange(size)
+            )
+            level = net.play(mics, taps)[0, 1024:].square().mean().sqrt()
+            gain = net.gain_from_each(taps)[0, 0, mic, bin]
+            assert level / (0.01 / np.sqrt(2)) == pytest.approx(float(gain), rel=1e-3)
 
 
 def test_bands_cover_every_bin_once():

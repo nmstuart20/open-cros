@@ -5,13 +5,14 @@ use std::{
     process::ExitCode,
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use clap::{Args, Parser, Subcommand};
 use crosim::{
     Failure,
     build::Sizes,
     catalog::{self, Split, sha256_hex},
     device::FIXED_DELAY,
+    feedback::{ENOUGH_MARGIN_DB, Feedback, MOST_MARGIN_DB},
     fitness::{Scores, report, report_json},
     gate::{self, Place},
     program::Program,
@@ -47,6 +48,8 @@ enum Command {
         candidate: PathBuf,
         #[command(flatten)]
         place: PlaceArgs,
+        #[command(flatten)]
+        feedback: FeedbackArgs,
     },
     /// Gate a candidate, then write what the good ear hears with it in each scene, and
     /// `run.json` with what the gate measured. Exits like `gate`.
@@ -54,6 +57,12 @@ enum Command {
         candidate: PathBuf,
         #[command(flatten)]
         place: PlaceArgs,
+        #[command(flatten)]
+        feedback: FeedbackArgs,
+        /// Let the ear hear what the device plays when its microphones hear the speaker.
+        /// Scores are only comparable without this.
+        #[arg(long)]
+        closed_loop: bool,
         #[command(flatten)]
         scenes: SceneArgs,
     },
@@ -108,6 +117,24 @@ struct PlaceArgs {
 }
 
 #[derive(Args)]
+struct FeedbackArgs {
+    /// Path from the speaker back to each microphone, as JSON. Without one, assumed values
+    /// are used, on which whistling is only reported. On a measured path it is a
+    /// rejection.
+    #[arg(long)]
+    feedback: Option<PathBuf>,
+    /// Makes that path louder, to see what a hand near the ear could do
+    #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+    feedback_db: f64,
+}
+
+impl FeedbackArgs {
+    fn load(&self) -> Result<Feedback> {
+        Feedback::load(self.feedback.as_deref(), self.feedback_db)
+    }
+}
+
+#[derive(Args)]
 struct GenArgs {
     #[arg(required = true)]
     templates: Vec<PathBuf>,
@@ -155,12 +182,18 @@ struct SceneArgs {
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
-        Command::Gate { candidate, place } => check(&candidate, &place).map(drop),
+        Command::Gate {
+            candidate,
+            place,
+            feedback,
+        } => check_candidate(&candidate, &place, &feedback),
         Command::Run {
             candidate,
             place,
+            feedback,
+            closed_loop,
             scenes,
-        } => run_candidate(&candidate, &place, &scenes),
+        } => run_candidate(&candidate, &place, &feedback, closed_loop, &scenes),
         Command::Unaided { scenes } => run_scenes(&scenes, Device::None).map(drop),
         Command::Oracle { scenes, gain_db } => {
             run_scenes(&scenes, Device::IdealMask { gain_db }).map(drop)
@@ -197,13 +230,38 @@ fn main() -> ExitCode {
     }
 }
 
-fn check(candidate: &Path, place: &PlaceArgs) -> Result<gate::Passed, Failure> {
+fn check_candidate(
+    candidate: &Path,
+    place: &PlaceArgs,
+    feedback: &FeedbackArgs,
+) -> Result<(), Failure> {
+    let passed = check(candidate, place, &feedback.load()?)?;
+    report_margin(passed.facts.feedback_margin_db);
+    Ok(())
+}
+
+fn report_margin(margin_db: f64) {
+    match margin_db {
+        MOST_MARGIN_DB => println!("no whistling, even if feedback were {margin_db} dB louder"),
+        ENOUGH_MARGIN_DB.. => println!("{margin_db:.1} dB of margin to whistling"),
+        _ => println!(
+            "whistles, by {:.1} dB, if the assumed path is right",
+            -margin_db
+        ),
+    }
+}
+
+fn check(
+    candidate: &Path,
+    place: &PlaceArgs,
+    feedback: &Feedback,
+) -> Result<gate::Passed, Failure> {
     let program = Program::load(candidate)?;
     let place = match place.sandbox {
         true => Place::Sandbox,
         false => Place::Here,
     };
-    let passed = gate::check(&program, place)?;
+    let passed = gate::check(&program, place, feedback)?;
     let facts = &passed.facts;
     let delay = match facts.delay {
         Some(samples) => format!("{samples} samples of delay"),
@@ -217,15 +275,27 @@ fn check(candidate: &Path, place: &PlaceArgs) -> Result<gate::Passed, Failure> {
     Ok(passed)
 }
 
-fn run_candidate(candidate: &Path, place: &PlaceArgs, args: &SceneArgs) -> Result<(), Failure> {
+fn run_candidate(
+    candidate: &Path,
+    place: &PlaceArgs,
+    feedback: &FeedbackArgs,
+    closed_loop: bool,
+    args: &SceneArgs,
+) -> Result<(), Failure> {
+    if closed_loop && args.device_delay != FIXED_DELAY {
+        return Err(anyhow!("the closed loop always has the standard device delay").into());
+    }
+    let feedback = feedback.load()?;
     let gate::Passed {
         candidate,
         mut facts,
-    } = check(candidate, place)?;
+    } = check(candidate, place, &feedback)?;
     let measure_delay = facts.delay.is_none();
     let device = Device::Candidate {
         candidate: &candidate,
         measure_delay,
+        feedback: &feedback,
+        closed_loop,
     };
     let summary = run_scenes(args, device)?;
     if measure_delay {
@@ -234,7 +304,10 @@ fn run_candidate(candidate: &Path, place: &PlaceArgs, args: &SceneArgs) -> Resul
             println!("{delay} samples of delay in the scenes");
         }
     }
+    facts.feedback_margin_db = facts.feedback_margin_db.min(summary.feedback_margin_db);
+    report_margin(facts.feedback_margin_db);
     let mut facts = serde_json::to_value(&facts)?;
+    facts["feedback_measured"] = feedback.measured.into();
     facts["mean_gain_db"] = summary.gain_db.into();
     Ok(fs::write(
         args.out.join("run.json"),
@@ -245,6 +318,10 @@ fn run_candidate(candidate: &Path, place: &PlaceArgs, args: &SceneArgs) -> Resul
 fn run_scenes(args: &SceneArgs, device: Device) -> Result<Summary, Failure> {
     let scenes = load_scenes(&args.scenes, &args.cache)?;
     let summary = run(&scenes, device, args.device_delay, &args.out)?;
+    let two = scenes.iter().filter(|s| !s.has_every_microphone()).count();
+    if two > 0 && matches!(device, Device::Candidate { .. }) {
+        println!("note: {two} scenes have two microphones; the others hear only their own noise");
+    }
     println!("{} scenes written to {}", scenes.len(), args.out.display());
     Ok(summary)
 }

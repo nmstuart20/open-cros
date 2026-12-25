@@ -2,9 +2,9 @@
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
 has the design and milestones, and [GLASSES.md](../GLASSES.md) the device it is for.
-**Status: M5f**, 2026-12-24: candidates can be checked, run through rendered scenes, scored,
-tuned by ordinary search, trained, and evolved by a language model. The best so far is B7, a
-trained network. It has not run on the glasses' chip yet.
+**Status: M5g**, 2026-12-25: candidates can be checked, run through rendered scenes, scored,
+tuned by ordinary search, trained, and evolved by a language model. The best so far is B8, a
+trained network that hears five microphones. It has not run on the glasses' chip yet.
 
 | Path | Contents |
 | --- | --- |
@@ -39,12 +39,18 @@ could not run. It stops at the first of these to fail:
 | `tables` | More than 1,088 KiB of constants in the Cortex-M7 image |
 | `run` | Panics, endless loops, stack overflow |
 | `output` | NaN, or anything outside ±1.0 |
-| `delay` | More than 32 samples of added delay, in steady noise or in noise that comes and goes like syllables, or output unrelated to either microphone |
+| `delay` | More than 32 samples of added delay, in steady noise or in noise that comes and goes like syllables, or output unrelated to any microphone |
+| `feedback` | Whistling, if the path from the speaker back to the microphones was measured. On the assumed one it is only reported |
 | `compute` | Anything too slow to count its instructions in 10 s (sandbox only) |
 
 **Weights:** if `name.weights` lies next to `name.rs`, the candidate can read it as
 `crate::WEIGHTS`, a constant slice of bytes. It counts as constant tables. Its layout is up
 to the candidate.
+
+**Whistling:** the gate lets the microphones hear the speaker, and prints how much louder the
+path between them could be before the program whistles. The path is
+`assets/feedback_placeholder.json`, an estimate, until ours is measured. `--feedback FILE`
+takes another, and `--feedback-db 6` makes it 6 dB louder. SPEC §5.4 has the format.
 
 The gate runs the candidate. Without `--sandbox`, only use it on code you would be
 willing to run yourself.
@@ -112,17 +118,18 @@ listener faces whoever is talking to them, and rivals are at least 60 degrees fr
 ### Ears and microphones
 
 `--head` says what the ears hear and `--mics` what the microphones hear. Each is a SOFA file
-with a left and a right response for every direction, so another pair of glasses needs only
-another file.
+with a response at each point for every direction, so another pair of glasses needs only
+another file. It holds two microphones (left, right) or five (left, right, left rear, right
+rear, center). Programs that use only two sound the same with either.
 
 | Model | `--mics` | Where the microphones are |
 | --- | --- | --- |
-| Glasses | `data/glasses.sofa` | Outside of each temple, just behind the hinge, where the front microphones of our glasses are planned |
+| Glasses | `data/glasses.sofa` | Where our five are planned: on the outside of each temple just behind the hinge, 31 mm behind those, and above the nose |
 | At the ears | `assets/mit_kemar_normal_pinna.sofa` | In the ears. Needs no download, but isn't realistic |
 
-The glasses responses were measured on a dummy head wearing a different frame (EasyCom). Its
-right microphone sits further back than its left, so both sides here come from the left one.
-Compared with the ear, sound from the front arrives 0.17 ms earlier, and from behind 0.11 ms
+The glasses responses were measured on a dummy head wearing a different frame (EasyCom). It
+has only one microphone at each of these places, so the front pair comes from its left one and
+the rear pair from its right one. At the front pair, compared with the ear, sound from the front arrives 0.17 ms earlier, and from behind 0.11 ms
 later.
 
 ### Manifests
@@ -144,8 +151,7 @@ and nearer sources than the template asks for.
 ### Rendered audio
 
 `render.py` writes each scene to `cache/scenes/<scene hash>/` and skips scenes already
-there: target and noise at the good ear, the good-side microphone and the deaf-side
-microphone, and `ref.wav`. All are float32 in pascals. Noise is stored at 0 dB SNR.
+there: target and noise at the good ear and at each microphone, and `ref.wav`. All are float32 in pascals. Noise is stored at 0 dB SNR.
 
 - **Repeatable on one machine, not across machines.** The same setup gives identical
   files. Another CPU or operating system may differ in the last digits, so compare
@@ -167,7 +173,11 @@ target/release/crosim run candidates/b2_plain_cros.rs \
 
 Each result is what the good ear hears: float32, in pascals, named by scene hash. `run`
 gates the candidate first and writes nothing if any scene fails. Each scene gets a new
-process, which receives only the two microphone signals.
+process, which receives only the five microphone signals.
+
+The microphones don't hear the speaker here, so that scores stay comparable. With
+`--closed-loop` they do. `run` also measures the margin to whistling in one scene of each template,
+because programs amplify speech and the noise that the gate plays differently.
 
 `crates/crosim/src/device.rs` models the rest of the device: microphone noise, speaker,
 limiter and the fixed 3 ms delay. The limiter copies the one in `lib/cros_core`, with
@@ -219,7 +229,12 @@ talkers, no baseline but B6 helps by more than 0.03 (SPEC §4.6).
 
 **B7, a larger network with a better training goal, beats B6.** On `screen` its J is +0.240. On
 `screen` and `rank` together, a speech recognizer used for nothing else (Parakeet) gets 49% of
-the words right with it, 44% with B6 and 28% with no device. SPEC §8 has every situation.
+the words right with it, 44% with B6 and 28% with no device.
+
+**B8, with five microphones, beats B7.** On `screen` its J is +0.316, and Parakeet gets 58% of the
+words right with it. It was also trained not to whistle: on the assumed path from the speaker back
+to the microphones it has 7 to 9 dB to spare and still gets 55% right, while B6 and B7 whistle
+there. SPEC §8 has every situation.
 
 ![Change in HASPI in each situation for plain CROS, the tuned gate and ideal filtering](reports/headroom.svg)
 
@@ -320,10 +335,22 @@ uv run --with transformers==5.27.1 train.py ../data/train ../cache/train/b7_seco
 cp ../cache/train/b7_second/network.weights ../candidates/b7_network.weights
 ```
 
+B8 hears all five microphones, and in training they also hear the speaker. It took 2 hours
+40 minutes on the same GPU:
+
+```sh
+uv run train.py ../data/train ../cache/train/b8_first --five \
+    --feedback ../assets/feedback_placeholder.json --haspi-weight 0 --batch 32
+uv run --with transformers==5.27.1 train.py ../data/train ../cache/train/b8_second --five \
+    --feedback ../assets/feedback_placeholder.json --start ../cache/train/b8_first/network.pt \
+    --match-weight 0 --speech-weight 5 --steps 4000 --rate 1e-3 --seed 2
+cp ../cache/train/b8_second/network.weights ../candidates/b8_network.weights
+```
+
 | File | What it does |
 | --- | --- |
 | `responses.py` | Computes how 2,200 rooms sound, so that training can put new speech in them |
-| `network.py` | The network and its filters, exactly as `candidates/b6_network.rs` and `b7_network.rs` run them |
+| `network.py` | The networks and their filters, exactly as `candidates/b6_network.rs`, `b7_network.rs` and `b8_network.rs` run them |
 | `soft_haspi.py` | An approximation of HASPI that has a gradient |
 | `speech_features.py` | How alike two sounds are to WavLM |
 | `train.py` | Mixes new scenes for every step, and learns |

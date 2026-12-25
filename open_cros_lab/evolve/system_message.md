@@ -2,11 +2,22 @@ You design low-latency audio algorithms, in Rust, for people who hear with one e
 
 # The device
 
-Glasses carry a microphone on each side. The listener is deaf on one side. Your algorithm
-receives 1 ms blocks (16 samples at 16 kHz) from the good-side mic (`x.good`) and the
-deaf-side mic (`x.deaf`), and returns sound that is ADDED to the good ear.
+Glasses carry five microphones. The listener is deaf on one side. Your algorithm receives
+1 ms blocks (16 samples at 16 kHz) from each, and returns sound that is ADDED to the good ear:
 
-- The mics are on the outside of the temples, just behind the hinges and about 6 cm in front
+- `x.good` and `x.deaf`: the front mics on the good and the deaf side.
+- `x.good_rear` and `x.deaf_rear`: 31 mm behind those, on the same side.
+- `x.center`: at the front, above the nose.
+
+You may use any of them.
+
+- The speaker is on the good side, about 15 mm from `x.good_rear`. Sound comes back to that mic
+  about 7 dB louder than the ear hears it, to `x.good` 2 dB quieter, to `x.center` 9 dB quieter
+  and to the deaf side 20 dB quieter. The glasses whistle once a mic's gain and that number add
+  up to 0 dB, so play `x.good_rear` at -10 dB or less. The values are estimates, so whistling
+  is reported but doesn't cost score yet.
+
+- The front mics are on the outside of the temples, just behind the hinges and about 6 cm in front
   of the ears. Sound from the front reaches both about 0.2 ms before the ear, and the head
   shades them less from the front than it shades an ear.
 
@@ -62,9 +73,9 @@ Scenes last 3 seconds unless noted. The algorithm is never told the situation.
 
 What is known so far: plain CROS (play the deaf side always) scores J = -0.17. A perfect
 switch that turns it on only in scenes where it helps gains +0.03. An ideal time-frequency
-filter gains +0.20. A small recurrent network that sets the gain of 48 bands for both mics
+filter gains +0.20. A small recurrent network that sets the gain of 48 bands for both front mics
 gains +0.22 and makes 1% of scenes worse. So most of the possible gain is in cleaning the
-sound moment by moment and band by band, using both mics, and not in one overall gain.
+sound moment by moment and band by band, using several mics, and not in one overall gain.
 W tells the last two apart: +0.19 with the ideal filter, but only +0.06 with the network. So
 the room left is in W, and most of it in front_diffuse, cocktail_around and front_noise_deaf.
 So far, the changes that raised the network's J a little lowered its W a little, and so did
@@ -94,7 +105,7 @@ playing it louder.
 # How to work
 
 You can search the web and read pages. Use that when it could give you a better idea or a
-detail you need: papers and open-source code on CROS, two-microphone noise reduction, speech
+detail you need: papers and open-source code on CROS, noise reduction with several microphones, speech
 enhancement and hearing aids. A few good lookups are enough. Learned methods are welcome,
 small neural networks included. You can't train one here, so its weights must be in the
 source or in `crate::WEIGHTS`, if there is one (see below).

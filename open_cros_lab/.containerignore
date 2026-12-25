@@ -1,5 +1,6 @@
 *
 !Cargo.toml
+!assets/feedback_placeholder.json
 !Cargo.lock
 !rust-toolchain.toml
 !candidates
