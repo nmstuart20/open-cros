@@ -124,7 +124,7 @@ Rules from the E4 datasheet and [layout guide](https://alifsemi.com/download/AAP
 | Camera at 30 pictures a second | up to 19 mW more | Distributor's figure, for the camera chip alone. Processing the pictures comes on top |
 | Radio | not known | Small if it only holds a connection. Measure it |
 
-The sound part alone gives about 5.7 hours from the original 0.44 Wh. Fourteen hours would take about 290 mAh, or much less power. The biggest lever is the E4's smaller core: about 7 mW at 76.8 MHz. B6 can't run there as it is, because it needs about 185 million instructions a second and that core stops at 160 MHz. Its network would have to move to a neural unit.
+The sound part alone gives about 5.7 hours from the original 0.44 Wh. Fourteen hours would take about 290 mAh, or much less power. The biggest lever is the E4's smaller core: about 7 mW at 76.8 MHz. B6 is unlikely to run there as it is, because it needs about 128 million instructions a second and that core stops at 160 MHz. Its network would have to move to a neural unit.
 
 ## Microphones
 

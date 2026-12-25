@@ -79,12 +79,10 @@ const fn beams() -> [[[f32; BEAM_TAPS]; MICS]; MICS] {
 }
 
 const fn float(at: usize) -> f32 {
-    f32::from_le_bytes([
-        WEIGHTS[at],
-        WEIGHTS[at + 1],
-        WEIGHTS[at + 2],
-        WEIGHTS[at + 3],
-    ])
+    match WEIGHTS.split_at(at).1.first_chunk() {
+        Some(bytes) => f32::from_le_bytes(*bytes),
+        None => panic!("past the end of the weights"),
+    }
 }
 
 /// A matrix times a vector, plus another vector. Each row of the matrix is a scale and
@@ -130,20 +128,33 @@ fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + libm::expf(-x))
 }
 
-/// Calls `f` with each bin, the band below it, and how far it lies toward the next one.
-fn each_bin(mut f: impl FnMut(usize, usize, f32)) {
-    let mut band = 0;
-    for bin in 0..BINS {
+/// For each bin, the band below it, and how far it lies toward the next one.
+const PLACES: [(u8, f32); BINS] = places();
+
+const fn places() -> [(u8, f32); BINS] {
+    let mut places = [(0, 0.0); BINS];
+    let (mut bin, mut band) = (0, 0);
+    while bin < BINS {
         while band + 2 < BANDS && bin >= CENTERS[band + 1] {
             band += 1;
         }
         let width = (CENTERS[band + 1] - CENTERS[band]) as f32;
         let share = bin.saturating_sub(CENTERS[band]) as f32 / width;
-        f(bin, band, share);
+        places[bin] = (band as u8, share);
+        bin += 1;
+    }
+    places
+}
+
+/// Calls `f` with each bin and its place.
+fn each_bin(mut f: impl FnMut(usize, usize, f32)) {
+    for (bin, &(band, share)) in PLACES.iter().enumerate() {
+        // Never changes the band, but shows the compiler that the next one exists too.
+        f(bin, usize::from(band).min(BANDS - 2), share);
     }
 }
 
-/// For each beam. The newest sample's tap comes first.
+/// For each beam. The newest sample's tap comes last, as in `History`.
 type Taps = [[f32; TAPS]; MICS];
 
 /// Newest sample last.
@@ -164,25 +175,25 @@ impl<const LENGTH: usize> History<LENGTH> {
 
     /// Sample `n` of the newest block, through a filter.
     fn play(&self, n: usize, taps: &[f32; TAPS]) -> f32 {
-        let recent = self.recent::<TAPS>(n);
-        let mut sums = [0.0; 4];
-        for (x, taps) in recent.rchunks_exact(4).zip(taps.chunks_exact(4)) {
-            for i in 0..4 {
-                sums[i] += x[3 - i] * taps[i];
-            }
-        }
-        (sums[0] + sums[1]) + (sums[2] + sums[3])
+        dot(self.recent::<TAPS>(n), taps)
     }
 }
 
+/// Both have the same length, a multiple of 16.
 fn dot(x: &[f32], y: &[f32]) -> f32 {
-    let mut sums = [0.0; 4];
-    for (x, y) in x.chunks_exact(4).zip(y.chunks_exact(4)) {
-        for i in 0..4 {
+    let mut sums = [0.0; 16];
+    for (x, y) in x.as_chunks::<16>().0.iter().zip(y.as_chunks::<16>().0) {
+        for i in 0..16 {
             sums[i] += x[i] * y[i];
         }
     }
-    (sums[0] + sums[1]) + (sums[2] + sums[3])
+    let mut four = [0.0; 4];
+    for sums in sums.as_chunks::<4>().0 {
+        for i in 0..4 {
+            four[i] += sums[i];
+        }
+    }
+    (four[0] + four[1]) + (four[2] + four[3])
 }
 
 pub struct Algo {
@@ -200,6 +211,8 @@ pub struct Algo {
     /// Scratch space, kept here because the stack is small.
     re: [f32; FRAME],
     im: [f32; FRAME],
+    /// Real and imaginary part, for each microphone.
+    spectra: [[[f32; BINS]; 2]; MICS],
     features: [f32; FEATURES],
 }
 
@@ -218,6 +231,7 @@ impl Algo {
             from_memory: [0.0; 3 * HIDDEN],
             re: [0.0; FRAME],
             im: [0.0; FRAME],
+            spectra: [[[0.0; BINS]; 2]; MICS],
             features: [0.0; FEATURES],
         }
     }
@@ -270,42 +284,54 @@ impl Algo {
         self.phase = (self.phase + 1) % PHASES;
     }
 
+    /// Two microphones go through one transform, as its real and imaginary parts.
+    fn transform(&mut self, one: usize, other: usize) {
+        let (re, im) = (&mut self.re, &mut self.im);
+        for n in 0..FRAME {
+            re[n] = self.mics[one].0[BLOCK + n] * WINDOW[n];
+            im[n] = self.mics[other].0[BLOCK + n] * WINDOW[n];
+        }
+        FFT.forward(re, im);
+        for bin in 0..BINS {
+            let mirror = (FRAME - bin) % FRAME;
+            self.spectra[one][0][bin] = (re[bin] + re[mirror]) / 2.0;
+            self.spectra[one][1][bin] = (im[bin] - im[mirror]) / 2.0;
+            self.spectra[other][0][bin] = (im[bin] + im[mirror]) / 2.0;
+            self.spectra[other][1][bin] = (re[mirror] - re[bin]) / 2.0;
+        }
+    }
+
     /// Each band's level at every microphone, and how alike each pair is.
     fn listen(&mut self) {
+        for one in (0..MICS).step_by(2) {
+            // The last one has no partner, and is worked out twice.
+            self.transform(one, (one + 1).min(MICS - 1));
+        }
         let mut found = [0.0f32; FEATURES];
         let mut levels = [[0.0f32; BANDS]; MICS];
-        // Every pair goes through one transform, and the levels come with it.
-        for (pair, (a, b)) in PAIRS.into_iter().enumerate() {
-            let (re, im) = (&mut self.re, &mut self.im);
-            for n in 0..FRAME {
-                re[n] = self.mics[a].0[BLOCK + n] * WINDOW[n];
-                im[n] = self.mics[b].0[BLOCK + n] * WINDOW[n];
-            }
-            FFT.forward(re, im);
-
-            // Power at either one, and the real and imaginary parts of their product.
-            let mut sums = [[0.0f32; BANDS]; 4];
+        for (levels, [re, im]) in levels.iter_mut().zip(&self.spectra) {
             each_bin(|bin, band, share| {
-                let mirror = (FRAME - bin) % FRAME;
-                let a = [(re[bin] + re[mirror]) / 2.0, (im[bin] - im[mirror]) / 2.0];
-                let b = [(im[bin] + im[mirror]) / 2.0, (re[mirror] - re[bin]) / 2.0];
-                let found = [
-                    a[0] * a[0] + a[1] * a[1],
-                    b[0] * b[0] + b[1] * b[1],
-                    a[0] * b[0] + a[1] * b[1],
-                    a[1] * b[0] - a[0] * b[1],
-                ];
-                for (sums, found) in sums.iter_mut().zip(found) {
-                    sums[band] += found * (1.0 - share);
-                    sums[band + 1] += found * share;
-                }
+                let power = re[bin] * re[bin] + im[bin] * im[bin];
+                levels[band] += power * (1.0 - share);
+                levels[band + 1] += power * share;
             });
-            (levels[a], levels[b]) = (sums[0], sums[1]);
+        }
+        for (pair, (a, b)) in PAIRS.into_iter().enumerate() {
+            let ([a_re, a_im], [b_re, b_im]) = (&self.spectra[a], &self.spectra[b]);
+            // The real and imaginary parts of their product.
+            let mut sums = [[0.0f32; BANDS]; 2];
+            each_bin(|bin, band, share| {
+                let real = a_re[bin] * b_re[bin] + a_im[bin] * b_im[bin];
+                let imaginary = a_im[bin] * b_re[bin] - a_re[bin] * b_im[bin];
+                sums[0][band] += real * (1.0 - share);
+                sums[0][band + 1] += real * share;
+                sums[1][band] += imaginary * (1.0 - share);
+                sums[1][band + 1] += imaginary * share;
+            });
             for band in 0..BANDS {
-                let [one, other, real, imaginary] = sums.map(|sums| sums[band]);
-                let scale = 1.0 / libm::sqrtf(one * other + 1e-20);
-                found[(MICS + 2 * pair) * BANDS + band] = real * scale;
-                found[(MICS + 2 * pair + 1) * BANDS + band] = imaginary * scale;
+                let scale = 1.0 / libm::sqrtf(levels[a][band] * levels[b][band] + 1e-20);
+                found[(MICS + 2 * pair) * BANDS + band] = sums[0][band] * scale;
+                found[(MICS + 2 * pair + 1) * BANDS + band] = sums[1][band] * scale;
             }
         }
         for (found, level) in found.iter_mut().zip(levels.iter().flatten()) {
@@ -359,12 +385,25 @@ impl Algo {
             (re[FRAME - n], im[FRAME - n]) = (0.0, 0.0);
         }
         FFT.forward(re, im);
+        // The two spectra, and then their exponentials.
+        let (mut a, mut b) = ([[0.0; BINS]; 2], [[0.0; BINS]; 2]);
         for bin in 0..BINS {
             let mirror = (FRAME - bin) % FRAME;
-            let a = exp([(re[bin] + re[mirror]) / 2.0, (im[bin] - im[mirror]) / 2.0]);
-            let b = exp([(im[bin] + im[mirror]) / 2.0, (re[mirror] - re[bin]) / 2.0]);
-            (re[bin], im[bin]) = (a[0] - b[1], a[1] + b[0]);
-            (re[mirror], im[mirror]) = (a[0] + b[1], b[0] - a[1]);
+            a[0][bin] = (re[bin] + re[mirror]) / 2.0;
+            a[1][bin] = (im[bin] - im[mirror]) / 2.0;
+            b[0][bin] = (im[bin] + im[mirror]) / 2.0;
+            b[1][bin] = (re[mirror] - re[bin]) / 2.0;
+        }
+        exp(&mut a);
+        if one == other {
+            b = a;
+        } else {
+            exp(&mut b);
+        }
+        for bin in 0..BINS {
+            let mirror = (FRAME - bin) % FRAME;
+            (re[bin], im[bin]) = (a[0][bin] - b[1][bin], a[1][bin] + b[0][bin]);
+            (re[mirror], im[mirror]) = (a[0][bin] + b[1][bin], b[0][bin] - a[1][bin]);
         }
         FFT.inverse(re, im);
         const FADE: usize = TAPS / 2;
@@ -372,15 +411,42 @@ impl Algo {
             let share = (n.saturating_sub(FADE) as f32 + 0.5) / FADE as f32;
             let cos = libm::cosf(core::f32::consts::FRAC_PI_2 * share);
             let fade = if n < FADE { 1.0 } else { cos * cos };
-            self.next[one][n] = re[n] * fade;
-            self.next[other][n] = im[n] * fade;
+            self.next[one][TAPS - 1 - n] = re[n] * fade;
+            self.next[other][TAPS - 1 - n] = im[n] * fade;
         }
     }
 }
 
-/// Of a complex number.
-fn exp([re, im]: [f32; 2]) -> [f32; 2] {
-    let size = libm::expf(re);
-    [size * libm::cosf(im), size * libm::sinf(im)]
+/// Of complex numbers, given as real and imaginary parts between -80 and 80. Correct to
+/// about six digits. It has no branches, so that the compiler can do several at once.
+fn exp([re, im]: &mut [[f32; BINS]; 2]) {
+    /// Added to a small number, this leaves the nearest whole one in the lowest bits.
+    const ROUND: f32 = 12_582_912.0;
+    use core::f32::consts::{FRAC_2_PI, LN_2, LOG2_E};
+    for (re, im) in re.iter_mut().zip(im) {
+        // A power of two, times the series for what is left.
+        let power = *re * LOG2_E + ROUND;
+        let x = *re - (power - ROUND) * LN_2;
+        let series = 1.0 / 120.0 + x * (1.0 / 720.0 + x * (1.0 / 5040.0));
+        let series = 0.5 + x * (1.0 / 6.0 + x * (1.0 / 24.0 + x * series));
+        let shift = power.to_bits().wrapping_sub(ROUND.to_bits()) << 23;
+        let size = f32::from_bits((1.0 + x * (1.0 + x * series)).to_bits().wrapping_add(shift));
+
+        // A quarter turn swaps the two series, and half a turn flips the signs.
+        let turn = *im * FRAC_2_PI + ROUND;
+        // Pi / 2 in two parts, of which the first times a small whole number is exact.
+        let x = (*im - (turn - ROUND) * 1.570_312_5) - (turn - ROUND) * 4.838_268e-4;
+        let xx = x * x;
+        let sin = x + x * xx * (-1.0 / 6.0 + xx * (1.0 / 120.0 + xx * (-1.0 / 5040.0)));
+        let cos = -1.0 / 720.0 + xx * (1.0 / 40320.0);
+        let cos = 1.0 + xx * (-0.5 + xx * (1.0 / 24.0 + xx * cos));
+        let turns = turn.to_bits();
+        let swap = (turns & 1).wrapping_neg();
+        let (sin, cos) = (sin.to_bits(), cos.to_bits());
+        let real = (cos & !swap) | (sin & swap);
+        let imaginary = (sin & !swap) | (cos & swap);
+        *re = size * f32::from_bits(real ^ ((turns.wrapping_add(1) & 2) << 30));
+        *im = size * f32::from_bits(imaginary ^ ((turns & 2) << 30));
+    }
 }
 // EVOLVE-BLOCK-END

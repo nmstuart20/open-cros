@@ -139,16 +139,23 @@ class Network(nn.Module):
         heard = spectra(functional.pad(mics[:, : self.mics], (HOP, -HOP)))
         return features(heard, self.pairs, self.weights)
 
+    def scaled(self, mics):
+        """What the first matrix gets."""
+        return (self.features(mics) - self.mean) * self.scale
+
     def gains_db(self, mics):
         """(batch, hop, channel, band). Without beams a channel is a microphone."""
-        x = (self.features(mics) - self.mean) * self.scale
+        x = self.scaled(mics)
         x = self.memory(functional.relu(self.enter(x)))[0]
         gain = LEAST_DB + (MOST_DB - LEAST_DB) * torch.sigmoid(self.leave(x))
         return gain.unflatten(-1, (self.mics, BANDS))
 
     def filters(self, mics):
         """(batch, hop, channel, tap): what each channel is played through."""
-        taps = minimum_phase(self.gains_db(mics) @ self.weights)
+        return self.filters_from(self.gains_db(mics))
+
+    def filters_from(self, gains_db):
+        taps = minimum_phase(gains_db @ self.weights)
         # The first hop is for working out the first gains.
         return functional.pad(taps, (0, 0, 0, 0, 1, -1))
 
@@ -197,6 +204,28 @@ class Network(nn.Module):
             else:
                 parts.append(values.tobytes())
         return b"".join(parts)
+
+    @torch.no_grad()
+    def read(self, data):
+        """Takes over a weights file."""
+        at = 0
+
+        def take(count, kind):
+            nonlocal at
+            values = np.frombuffer(data, kind, count, at)
+            at += values.nbytes
+            return values
+
+        for layer in self.layers():
+            if layer.ndim == 2:
+                scale = take(len(layer), "<f4")[:, None]
+                values = scale * take(layer.numel(), np.int8).reshape(layer.shape)
+            else:
+                values = take(layer.numel(), "<f4")
+            layer.copy_(torch.from_numpy(values.copy()))
+        if at != len(data):
+            raise ValueError("the weights are for another network")
+        return self
 
     @torch.no_grad()
     def round_to_file(self):

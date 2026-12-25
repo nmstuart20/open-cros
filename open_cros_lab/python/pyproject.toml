@@ -22,7 +22,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "ai-edge-litert==2.5.0",
+    "ethos-u-vela==5.1.0",
+    "pytest",
+    "ruff",
+]
 
 [tool.uv]
 package = false

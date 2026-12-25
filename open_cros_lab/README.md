@@ -354,9 +354,26 @@ cp ../cache/train/b8_second/network.weights ../candidates/b8_network.weights
 | `soft_haspi.py` | An approximation of HASPI that has a gradient |
 | `speech_features.py` | How alike two sounds are to WavLM |
 | `train.py` | Mixes new scenes for every step, and learns |
+| `npu.py` | Converts B8's network for the neural units of the glasses' chip |
 
 A GPU is used if there is one, but none is needed. A run on a GPU may not repeat exactly.
 The score of a saved weights file does.
+
+### For the neural units
+
+`npu.py` turns B8's network into a file for the chip's neural units, compiles it with Arm's
+Vela, estimates the time, and checks that the sound stays the same (SPEC §6.5). The ranges of
+its signals come from a few training scenes, which have to be rendered first:
+
+```sh
+mkdir -p ../cache/npu
+awk 'NR % 70 == 1' ../cache/train.jsonl > ../cache/npu/ranges.jsonl
+uv run render.py ../cache/npu/ranges.jsonl --sources ../data/train/sources.toml
+uv run npu.py ../candidates/b8_network.weights ../cache/npu \
+    --ranges ../cache/npu/ranges.jsonl --scenes ../cache/select.jsonl
+```
+
+The files it writes contain the weights, so they stay out of git too.
 
 ## Evolution
 

@@ -27,7 +27,7 @@ A person with single-sided deafness wears glasses with microphones on both sides
 - Real-time simulation
 - Movement and obstacles in the fitness score. They are planned as report-only scenes (§4.7)
 - Acoustic feedback from speaker to mic in the fitness score. It has its own check (§5.4)
-- Neural networks on the chip's neural units. Networks that run on the main processor are welcome (§9.6)
+- Simulating the chip's neural units. Candidates are Rust for the main processor, networks included (§9.6). `npu.py` converts a finished network for them (§6.5)
 - Restoring sound localization
 - Any medical claim
 
@@ -88,6 +88,7 @@ open-cros-sim/
   python/
     render.py  score.py  evaluator.py  tune.py
     network.py  train.py       # B6, B7 and B8 (§9.6)
+    npu.py                     # B8's network for the chip's neural units (§6.5)
     feedback.py                # the path from the speaker to the microphones (§5.4)
     speech_features.py         # part of B7's training goal (§9.6)
     confidence.py              # the word measure in the last stage (§7.5)
@@ -464,14 +465,46 @@ At 1 ms per block:
 | **Alif E8 kit, later E4** | Cortex-M55 | 400 MHz, by datasheet | 400,000 | 200,000 |
 
 - **The target changed, the checks haven't.** The gate still builds for the Teensy's Cortex-M7, and `evolve/system_message.md` still allows 300,000 cycles. Change both before the next evolution run.
-- **B6 may not fit.** It takes about 185,000 instructions per block on the development computer, close to the new limit, and cycles on the chip can be more or fewer. If it doesn't fit, its network has to move to a neural unit.
-- **B7 almost certainly needs the neural unit.** It takes 351,064 instructions per block on the development computer (Apple M2, in the sandbox), against 184,945 for B6. The gap will be wider on the chip, because its network does 9 times the multiplications and the M2 does more of them at once. Speed and power on the neural unit are not measured.
-- **B8 takes about twice as much as B7:** 667,200 instructions per block, counted the same way. Its network is about the same size, but it reads five microphones and plays five filtered beams. It needs the neural unit too, and the filters around the network may have to get cheaper.
+- **Counts on the development computer** (Apple M2, in the sandbox), per block. Cycles on the chip can be more or fewer:
+
+| | Until 2026-12-25 | Now | Of which the network |
+|---|---|---|---|
+| B6 | 184,945 | 128,205 | |
+| B7 | 351,064 | 294,324 | |
+| B8 | 667,200 | 330,214 | about 165,000 |
+
+- **Same sound, less work.** `cros-dsp`'s Fourier transform now goes through memory in order and does its first two steps together. B6 and B7 play the same as before, byte for byte, on `select`. B8 was also rewritten around its network. Its sound changed by rounding only, at least 60 dB below its level at any sample on `select` and `rank`, and `F` on `select` is the same to four decimals.
+- **B6 may fit on the main processor.** B7's and B8's networks belong on a neural unit (§6.5). The gap to the chip will be wider for them, because the M2 does more multiplications at once.
+- **A shortcut that changes the sound:** minimum-phase filters can be worked out without any transform, by a recursion over the cepstrum. It is the exact result, but B8 was trained with filters whose tail wraps around after 512 samples, and its gains are so steep that the sound then differs by only 6 to 14 dB below its level. It is an option for the next network, if training uses it too.
 
 - **In the loop:** instruction count on the host, from Valgrind in the sandbox, scaled by a measured factor. Until that factor exists, evolution uses the plain count.
 - **For finalists:** real cycle counts on the kit, using its DWT counter.
 - Calibrate the factor on at least five baselines before trusting the gate. Until then, report compute but don't reject on it.
 - **The count is an average, but the deadline is per block.** A program that does all its work in one block out of four can pass here and miss deadlines on the device. B6 spreads its work on purpose. Measure the worst block in M7.
+
+### 6.5 The network on a neural unit
+
+The E8 kit and the E4 have three neural units from Arm: an Ethos-U85 and an Ethos-U55 with 256 multipliers each at 400 MHz, and a smaller U55. They work in whole numbers, on layers prepared by Arm's compiler, Vela.
+
+**The split.** Every 4 ms, the main processor turns the last 32 ms into 624 features. The unit does one step of the network: features and the memory of the last step go in, 240 gains and the new memory come out. The main processor turns the gains into filters, and plays through them.
+
+**The conversion** (`npu.py`) needs no new training. B8's weights already have 8 bits and a scale for each row, and go over unchanged. Signals get 16 bits. Their ranges are measured on 32 training scenes, times 1.5. The recurrent unit is built from matrix products, sums, products, sigmoids and a tanh, because Vela knows no GRU.
+
+| Result, 2026-12-25 | |
+|---|---|
+| Left to the main processor by Vela | nothing |
+| Sound against the original, 77 `select` scenes | 56 dB below it in the median scene, 43 dB in the worst |
+| Gains against the original | 0.01 dB off in the median, 0.1 dB at the 99th percentile |
+| `F` on `select`, both with the same microphone noise | +0.4191 and +0.4191 |
+| Time for one step, **estimated** by Vela | U55: 0.74 ms. U85: 0.84 ms, or 0.96 ms with the weights in permanent memory |
+
+So one step takes about a fifth to a quarter of its 4 ms.
+
+**What is left for the main processor** is about 165,000 instructions per block on the development computer, against a limit of 200,000 cycles: 84,000 for the filters, 39,000 for listening, and 42,000 for playing and the rest.
+
+- **That is an average.** As B8 is now, all filters are worked out in one block, about 380,000 instructions with the playing, which is too close to the 400,000 cycles that a block has. On the kit, spread them: listen in the first block, let the unit work during the second, and make filters in the third and fourth. By these counts, the busiest block then takes about 265,000.
+- **Not checked:** the time is an estimate, with guessed memory latencies (`assets/alif_e8_vela.ini`). The sound was compared using TensorFlow Lite's reference arithmetic on this computer. The unit's own sigmoid and tanh may round differently. Power is unknown. All three need the kit (M7).
+- **On the kit,** the compiled file needs Arm's driver and TensorFlow Lite for Microcontrollers.
 
 ---
 
@@ -878,7 +911,7 @@ Allowed to search but not told to, the model never did, in 4 iterations out of 4
 - **What it is:** a recurrent network (GRU) with 112 units, 108,000 weights of 8 bits.
 - **What it sets:** a gain from -40 to +12 dB for each band **and each microphone**. With perfect gains, this path gains +0.19 on 44 `select` scenes using both microphones, against +0.12 with the deaf side alone, which was tried with gains 4 ms sooner.
 - **How it plays:** the gains become two minimum-phase filters of 128 taps. The delay gate measures 2 samples.
-- **Timing:** gains take effect 8 ms after the sound they come from. The work in between is spread over four blocks, about 185,000 instructions each on average on the development computer. Waiting 4 ms less would gain about 0.02.
+- **Timing:** gains take effect 8 ms after the sound they come from. The work in between is spread over four blocks, about 128,000 instructions each on average on the development computer. Waiting 4 ms less would gain about 0.02.
 
 **Training.** `train.py` mixes new scenes for every step from 2,200 simulated rooms and 250 talkers of `train-clean-100`, none of whom is in a scoring split. Everything up to the ear is included: microphones, network, speaker, limiter and the open ear. The network never sees an ideal mask. It learns from the sound at the ear:
 
@@ -926,7 +959,7 @@ Allowed to search but not told to, the model never did, in 4 iterations out of 4
 - **How it plays:** fixed filters of 32 taps, learned in training, mix the five microphones into five beams. The network sets the gain of each band of each beam. Gains alone can only add microphones up. Filters can also subtract one from another, which keeps out sound from one direction. The gate measures 19 samples of delay.
 - **Feedback in training:** in 3 of 4 scenes the microphones also hear the speaker, over the assumed path (§5.4) made 20 dB quieter to 3 dB louder. There is also a small cost when sound would come back less than 6 dB weaker than it was. Each microphone is off by about 1 dB and 0.05 samples at random, so that no beam relies on a perfect match.
 
-It has 352 units, 1,051,056 parameters, 1,077,376 bytes of weights and 38,980 bytes of state. It has fewer units than B7 because the limit on tables (§6.2) leaves no room for more. Training took 51 minutes for the first step and 108 for the second, on the RTX 3060. After the first step `F` on `select` was +0.235, after the second +0.414, against +0.339 for B7.
+It has 352 units, 1,051,056 parameters, 1,077,376 bytes of weights and 49,260 bytes of state. It has fewer units than B7 because the limit on tables (§6.2) leaves no room for more. Training took 51 minutes for the first step and 108 for the second, on the RTX 3060. After the first step `F` on `select` was +0.235, after the second +0.414, against +0.339 for B7.
 
 B6's, B7's and B8's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the microphones of our own glasses are measured.
 
@@ -1059,7 +1092,7 @@ For the five microphones in [GLASSES.md](../GLASSES.md):
 - *Done when:* the §1 criteria are answered yes or no, and either result is published
 
 **M7: Hardware check**
-- B6 on the Alif kit, real cycle counts, measured delay and power, mic recordings replayed through the simulator (GLASSES.md, step 2)
+- B6 on the Alif kit, then B8 with its network on a neural unit (§6.5), real cycle counts, measured delay and power, mic recordings replayed through the simulator (GLASSES.md, step 2)
 - *Done when:* the kit's output matches the host within 1e-4, and the assumed values in this spec are replaced with measured ones
 
 **M8: Public leaderboard**

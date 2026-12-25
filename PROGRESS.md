@@ -36,13 +36,14 @@ Parts:
 | B6 and B7, networks with two microphones | Done. Both whistle on the assumed path from the speaker back to the microphones, by 4 to 9 dB. B8 doesn't |
 | Evolution around B6 | Paused. 140 iterations found nothing better |
 | Scoring | Counts words as well as HASPI since December 24 |
+| B8 on the chip's neural units | **Converted, not run yet.** It sounds the same in simulation, and takes about a quarter of the time by Arm's estimate. The kit has to confirm it ([SPEC §6.5](open_cros_lab/SPEC.md#65-the-network-on-a-neural-unit)) |
 | Five microphones and feedback | **Done in the simulator** ([SPEC, M5g](open_cros_lab/SPEC.md#12-milestones)). The feedback path is a guess until the glasses are measured |
 
 ## Next
 
 1. Open the right arm of the glasses, then measure and photograph it.
 2. When the kit arrives: one microphone to the audio output, then five, then B6.
-3. Get B8 to run on the kit's neural units, and measure speed and power.
+3. Run B8 on the kit, with its converted network on a neural unit, and measure speed and power.
 4. With the first wearable: measure the path from the speaker back to each microphone, and how
    the microphones hear each direction. Then train again on both.
 

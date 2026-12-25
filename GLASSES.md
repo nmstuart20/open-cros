@@ -47,7 +47,7 @@ In simulation, going from two to five microphones raised the word measure by 0.0
 
 Speed of the neural units doesn't decide this. B6 needs about 27 million multiplications a second, well under 1% of what either chip can do. The E4 wins on memory: its permanent memory would hold a network 20 to 50 times the size of B6 without another chip.
 
-**The main processor is slower than the Teensy's:** 400 MHz against 600. B6 needs about 185,000 instructions per millisecond on the development computer, and half of the E4's time is about 200,000 cycles. Whether it fits has to be measured (step 2). If it doesn't, its network moves to a neural unit.
+**The main processor is slower than the Teensy's:** 400 MHz against 600. B6 needs about 128,000 instructions per millisecond on the development computer, and half of the E4's time is about 200,000 cycles. Whether it fits has to be measured (step 2). If it doesn't, its network moves to a neural unit.
 
 **What will limit the network** is battery, heat and delay. A 120 mAh battery holds about 0.44 Wh:
 
@@ -112,7 +112,7 @@ Work in this order:
 2. **Five microphones at once.** Two share a data line, so five need three data lines. Record a clap and check that all five stay lined up over an hour.
 3. **B6 on the kit's main processor.** It uses only the two front microphones and is already plain Rust without an operating system. Its output must match the simulator's.
 4. **Measure** the delay from microphone to speaker, the processor load and the power. The kit has places to measure the chip's current.
-5. **A network on the neural units.** Do this with B8, which needs about twice the work of B7.
+5. **A network on the neural units.** Do this with B8. Its network is already converted, and Arm's compiler estimates 0.7 to 1.0 ms for each step of 4 ms ([SPEC §6.5](open_cros_lab/SPEC.md#65-the-network-on-a-neural-unit)). Compare its output with the simulator's, and measure the real time and power.
 
 **Go on if** B6 runs without dropouts for an hour, and the whole delay is at most 5 ms.
 
