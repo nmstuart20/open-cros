@@ -50,6 +50,7 @@ Parts:
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| Dec 24 | Radio, camera and USB data on the first board inside the frame ([draft plan](docs/glasses-board.md)) | The builder's choice |
 | Dec 24 | Go straight to glasses. Pause the Teensy rig and the stock smart glasses | Wear and test as soon as possible |
 | Dec 24 | Five microphones: two on each side, one above the nose | In simulation, ideal filters recover more words with five than with two |
 | Dec 24 | Microphones inside the frame from the first version | The builder's choice |

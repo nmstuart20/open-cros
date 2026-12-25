@@ -157,6 +157,8 @@ The recordings also give us what the simulator lacks: real rooms, your head and 
 
 Start only when step 3 is something you want to keep wearing.
 
+A [draft schematic plan](docs/glasses-board.md) is being prepared ahead of time: block diagram, candidate parts, and what has to wait for the kit. It includes the radio, the camera and USB data.
+
 - **Board:** the E4, power supply, charger, amplifier and radio on a narrow board in one arm, battery in the other. The left speaker isn't needed, which frees up space.
 - **Manufacturing:** the E4's connections are 0.4 or 0.5 mm apart, so have the board assembled by a service.
 - **Microphones:** bare parts on thin flexible circuits, with a sealed sound path to a small hole.
@@ -165,7 +167,7 @@ Start only when step 3 is something you want to keep wearing.
 
 ## Step 6: Camera
 
-The camera waits because nothing we have built uses it yet, and it costs power, space and wires. Reserve room for it in the frame now. The likely use is seeing who is talking, which could tell the network which voice to follow. Decide that before choosing a module, because it sets the resolution, the field of view and the power.
+The first wearable has no camera, because nothing we have built uses one yet, and it costs power, space and wires. The first board inside the frame does have one ([plan](docs/glasses-board.md#camera)). The likely use is seeing who is talking, which could tell the network which voice to follow. Decide that before choosing a module, because it sets the resolution, the field of view and the power.
 
 People around you should be able to see when it's on.
 
