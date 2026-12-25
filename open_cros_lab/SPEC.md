@@ -1,6 +1,6 @@
 # open-cros-sim: specification
 
-Status: 2026-12-24. M0 to M5d are built, and B6 is the best algorithm so far. B7 is being trained (§12, M5f).
+Status: 2026-12-24. M0 to M5d and M5f are built, and B7 is the best algorithm so far (§8). Whether it runs on the glasses has not been measured (§6.4).
 
 **Target device since 2026-12-24:** the glasses in [GLASSES.md](../GLASSES.md), with five microphones, an open-ear speaker and an Alif E8 kit, later an E4. Earlier parts of this project aimed at the Brilliant Labs Halo and a Teensy 4.1. Dated results below are left as they were.
 
@@ -20,7 +20,7 @@ A person with single-sided deafness wears glasses with microphones on both sides
 2. harms at most 15% of scenes (§7.4), and
 3. fits the target chip and latency budget.
 
-**Since B6:** it already beats B4 on `screen` and `rank` (§8). A new algorithm now has to beat B6, by words too (§7.5). `validation` hasn't been used yet.
+**Since B7:** B6 beat B4 on `screen` and `rank`, and B7 beats B6 there, by words too (§8). A new algorithm now has to beat B7. `words.py` still compares with B6 (§7.5). `validation` hasn't been used yet.
 
 ### Non-goals for v1
 
@@ -87,7 +87,8 @@ open-cros-sim/
     crosim/                  # CLI: gen, gate, run, fitness, report
   python/
     render.py  score.py  evaluator.py  tune.py
-    network.py  train.py       # B6 (§9.6)
+    network.py  train.py       # B6 and B7 (§9.6)
+    speech_features.py         # part of B7's training goal (§9.6)
     confidence.py              # the word measure in the last stage (§7.5)
     recognize.py  words.py     # a second opinion on the scores (§7.5)
     pyproject.toml           # exact version pins + lock file
@@ -385,12 +386,12 @@ A new `Algo` is created for every scene. It never receives scene IDs, labels, se
 | Dependencies | `core`, `cros-abi`, `cros-dsp`, `libm` | build config |
 | Macros | allowlist only | AST check with `syn` |
 | State size | 64 KiB | `size_of::<Algo>()` |
-| Constant tables, weights included | 128 KiB | linked section size |
+| Constant tables, weights included | 1,088 KiB | linked section size |
 | Stack | 16 KiB **[ASSUMED]** | roughly, by a small stack on the host; target build in M7 |
 | Source length | 30,000 characters | OpenEvolve config, then `lint.rs` |
 | Output | finite, within ±1.0 full scale | runner |
 
-**The limit on tables is under review.** It was chosen before the chip changed. The E4 has 5.5 MB of permanent memory, and the plan for B7 asks for 1,088 KiB. The gate still enforces 128 KiB.
+**The limit on tables was 128 KiB until 2026-12-24.** It was raised for B7, whose network of 384 units has about 1 MB of weights. The E4 has 5.5 MB of permanent memory. The power such a network uses has not been measured.
 
 **Weights.** A candidate `name.rs` may come with `name.weights`, which it reads as `crate::WEIGHTS`, a constant `&[u8]`. The layout is its own business.
 
@@ -429,6 +430,7 @@ At 1 ms per block:
 
 - **The target changed, the checks haven't.** The gate still builds for the Teensy's Cortex-M7, and `evolve/system_message.md` still allows 300,000 cycles. Change both before the next evolution run.
 - **B6 may not fit.** It takes about 185,000 instructions per block on the development computer, close to the new limit, and cycles on the chip can be more or fewer. If it doesn't fit, its network has to move to a neural unit.
+- **B7 almost certainly needs the neural unit.** It takes 351,064 instructions per block on the development computer (Apple M2, in the sandbox), against 184,945 for B6. The gap will be wider on the chip, because its network does 9 times the multiplications and the M2 does more of them at once. Speed and power on the neural unit are not measured.
 
 - **In the loop:** instruction count on the host, from Valgrind in the sandbox, scaled by a measured factor. Until that factor exists, evolution uses the plain count.
 - **For finalists:** real cycle counts on the kit, using its DWT counter.
@@ -504,7 +506,7 @@ Measured on 8 cores with 6 scoring processes: about 37 s, 29 s and 159 s, builds
 
 ### 7.5 A second opinion: speech recognition
 
-A program that is trained or evolved on HASPI learns what HASPI likes, which is not always clearer speech. `recognize.py` therefore counts the words that a speech recognizer (Whisper `small.en`) gets right. No program here has been trained or tuned on it.
+A program that is trained or evolved on HASPI learns what HASPI likes, which is not always clearer speech. `recognize.py` therefore counts the words that a speech recognizer (Whisper `small.en`) gets right. No program here has been trained on it, but its `W` below guided the choice of B7's training goal and size. For B7, only Parakeet is independent.
 
 **Result, 2026-12-23: HASPI puts the strongest programs too close together.** On 352 `screen` scenes, with words also counted on 396 `rank` scenes (7,467 words in all):
 
@@ -558,6 +560,7 @@ A program that is trained or evolved on HASPI learns what HASPI likes, which is 
 | B4 | B3 with parameters tuned by ordinary search | **the one to beat** |
 | B5 | per-frequency-band version of B3 | stronger evolution seed |
 | B6 | small neural network that sets band gains (§9.6) | is learning worth it? **Yes** |
+| B7 | B6 with a larger network, trained toward a speech model's features too (§9.6) | **the best so far** |
 | O1 | per-scene best of B0 and B2, chosen with the answer key | ceiling for simple switching |
 | O2 | ideal mask using the clean stems | rough ceiling for filtering |
 
@@ -609,6 +612,37 @@ The last column is the change in percentage points. Each stratum has only a few 
 - **One competing voice is where B6 helps, not a busy table.** In `cocktail_around` it gains little by HASPI and almost nothing in words. In quiet, HASPI reports a gain and the words show none.
 - **B6 does more than CROS.** It also plays a cleaned copy of the good side, so part of its gain is ordinary noise reduction.
 - **It needs its own microphones, but not badly.** On the seven older strata with the microphones at the ears, which it never heard in training, mean delta falls from +0.221 to +0.171 and harm rises from 1% to 7%. Still, training and scoring share one simulator, so real glasses may cost it more.
+
+**B7 beats B6, 2026-12-24.** Every choice was made on held-back training rooms and on `select`. It was scored on these splits, and heard by Parakeet, only once after that:
+
+| | B6 | B7 | Difference, 95% interval |
+|---|---|---|---|
+| `F` on `rank` (396 scenes) | +0.200 | **+0.263** | +0.051 to +0.075 |
+| `J` on `rank` | +0.211 | **+0.233** | +0.009 to +0.035 |
+| `W` on `rank` | +0.063 | **+0.098** | +0.029 to +0.041 |
+| Harmed on `rank` | 2.3% | 1.5% | |
+| `F` on `screen` (352 scenes) | +0.216 | **+0.288** | +0.060 to +0.085 |
+| Words right by Parakeet, both splits, of 8,209 | 3,608 | **4,043** | +4.2 to +6.4 points |
+
+With no device, Parakeet gets 2,276 words right. By situation, 68 scenes each:
+
+| Words right by Parakeet | No device | B6 | B7 | B7 against B6, points, 95% interval |
+|---|---|---|---|---|
+| `good_noise_deaf` | 48% | 54% | 57% | -1.4 to +5.9 |
+| `deaf_noise_good` | 5% | 42% | 42% | -3.2 to +2.8 |
+| `front_noise_deaf` | 27% | 45% | 50% | **+0.8 to +8.5** |
+| `front_noise_good` | 9% | 41% | 46% | **+2.0 to +9.3** |
+| `front_diffuse` | 22% | 31% | 36% | **+1.3 to +8.8** |
+| `deaf_quiet` | 87% | 86% | 87% | -1.9 to +3.4 |
+| `front_quiet` | 91% | 90% | 91% | -0.9 to +3.5 |
+| `cocktail_deaf` | 20% | 40% | 47% | **+3.4 to +12.0** |
+| `cocktail_good` | 12% | 36% | 50% | **+10.1 to +19.3** |
+| `cocktail_around` | 1% | 2% | 4% | -0.7 to +4.0 |
+| `cocktail_turns` | 14% | 35% | 44% | **+6.1 to +11.5** |
+
+- **B7 gains most where voices compete,** and in noise from the front or all around.
+- **`cocktail_around` is unsolved.** Almost no words come through, with or without a device.
+- It is one training run with one seed.
 
 **Decided from the first results, 2026-12-22:**
 
@@ -785,7 +819,23 @@ Allowed to search but not told to, the model never did, in 4 iterations out of 4
 
 **Decided 2026-12-23: B6 will be an evolution seed** (results in §8). Its weights stay fixed during a run, and evolution changes the program around them. Every program in a run can read them. Letting evolution change the training itself would add hours per iteration, so not yet.
 
-B6's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the microphones of our own glasses are measured.
+**B7, done in M5f.** The same inputs, bands and filters as B6. Two things changed, each tested by itself on 528 scenes from held-back training rooms and talkers:
+
+| | `F` | `J` | `W` |
+|---|---|---|---|
+| B6 | +0.249 | +0.274 | +0.075 |
+| New goal, still 112 units | +0.286 | +0.264 | +0.102 |
+| **New goal and 384 units (B7)** | **+0.313** | **+0.289** | **+0.112** |
+| B7 with the three weak situations drawn twice as often | +0.309 | +0.288 | +0.110 |
+
+- **The goal:** the second step replaces STOI's measure with the likeness of the sound at the ear to the clean speech inside a speech model, WavLM base plus, layer 8 (`speech_features.py`). It counts 5 times, next to twice the approximation of HASPI. Across 10 systems this likeness followed the change in `W` better than STOI's measure or the approximation of HASPI: rank correlations of about 0.64, 0.45 and 0.37 per scene.
+- **The size:** 384 units, 998,112 parameters, 1,019,136 bytes of weights and 24,452 bytes of state. The plan asked for at least +0.010 in `W` over 112 units. It got +0.0099 (95% interval +0.006 to +0.014) on these scenes and +0.030 on `select`, and the larger network was chosen knowing that.
+- **More practice on the weak situations didn't help:** -0.0002 in `W` there (-0.006 to +0.006).
+- **What limits B6's design is how well it picks gains, not its structure.** With perfect gains, the same bands and filters reach a `W` of +0.150.
+- **Training time** on an RTX 3060: 15 minutes for the first step and 85 for the second.
+- `train.py` has the same goal as the script that trained B7, checked by comparing scores and gradients on the same scenes. It draws scenes in a slightly different order, so it makes a similar network, not the same file.
+
+B6's and B7's weights were trained with the EasyCom microphones, so they are for non-commercial use and not in git (`DATA_LICENSES.md`). Train again once the microphones of our own glasses are measured.
 
 ---
 
@@ -889,10 +939,12 @@ Each is sized to be one Claude Code prompt or a short sequence. Don't start one 
 - The four steps in §4.7, in order, starting with the late-reverberation test in §5.3
 - *Done when:* the tests in §5.3 pass, every baseline and the best evolved program are scored on the new scenes, and moving them into fitness is decided yes or no
 
-**M5f: B7, a better trained network** (running)
+**M5f: B7, a better trained network**
 - B6's design trained toward the features of a speech model instead of STOI, then a larger network
 - *Done when:* it has a higher `F` than B6 on `rank`, and Parakeet gets more words right with it on `screen` and `rank`, with a 95% interval above zero. Or when the plan's stopping rules say no
-- **Planned 2026-12-24** from short trials. Training started the same day on a separate Linux computer
+- **Planned 2026-12-24** from short trials. Trained the same day on a separate Linux computer
+- **Done 2026-12-24: yes, on both counts.** `F` on `rank` is +0.263 against +0.200, and Parakeet gets 4,043 of 8,209 words right against 3,608 (+4.2 to +6.4 points). Results are in §8, the method in §9.6
+- **Left open:** speed and power on the glasses (M7), `cocktail_around`, and whether B7 becomes an evolution seed
 
 **M5g: Five microphones and feedback** (not started)
 
@@ -901,7 +953,7 @@ Today every program gets one left and one right signal, B6 and B7 included. To d
 - [ ] **Program interface:** pass five signals, and keep two-microphone programs working
 - [ ] **Runner and gates:** feed and test programs with five signals
 - [ ] **Feedback:** a path from the speaker back to each microphone, with placeholder values until the glasses are measured
-- [ ] **Training:** teach a network with five microphones, after B7's results are in
+- [ ] **Training:** teach a network with five microphones, the way B7 was trained (§9.6)
 - *Done when:* every two-microphone program keeps its score, a five-microphone network is trained and scored on every stratum, and a program that whistles on the measured feedback path is rejected
 
 **M6: Does evolution help?**

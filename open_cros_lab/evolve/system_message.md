@@ -85,7 +85,7 @@ playing it louder.
 - Added delay at most 32 samples (2 ms), measured. Long FFT frames don't fit, but filter banks
   made of biquads do. So do short
   minimum-phase filters whose gains come from a longer FFT.
-- At most 64 KiB of state, 128 KiB of constants, 16 KiB of stack and 30,000 characters of
+- At most 64 KiB of state, 1,088 KiB of constants, 16 KiB of stack and 30,000 characters of
   source, comments included, so take out what no longer helps.
 - It must run on a 600 MHz Cortex-M7 in half of each millisecond: at most about 300,000
   cycles per block.

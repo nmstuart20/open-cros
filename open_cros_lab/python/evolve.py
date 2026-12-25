@@ -70,7 +70,7 @@ uses it shows the layout. If none in the prompt does, leave it alone. The weight
 inputs and outputs: change what they are and the weights are useless. What can change is
 everything around it, such as how gains are smoothed, limited, combined with other
 estimates or turned into filters. A program that doesn't use the weights needn't mention
-them. If it does, they count toward the 128 KiB of constants.
+them. If it does, they count toward the 1,088 KiB of constants.
 """
 
 

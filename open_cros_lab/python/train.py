@@ -1,13 +1,17 @@
-"""Train B6, a small network that sets the gain of each frequency band (SPEC §9.6).
+"""Train a network that sets the gain of each frequency band (SPEC §9.6). B6:
 
     uv run train.py ../data/train ../cache/train/first --haspi-weight 0
     uv run train.py ../data/train ../cache/train/second --start ../cache/train/first/network.pt
+
+The README has the exact settings of B6 and B7.
 
 Every step mixes new scenes: a room from `responses.py`, speech from the `train` split,
 the microphones, the network, the speaker, the limiter and the open ear. HASPI can't be
 trained on directly, so the network learns to raise an approximation of it
 (`soft_haspi.py`) and the measure behind STOI. The first is three times slower, so a first
-run without it saves time. The verdict is left to HASPI itself.
+run without it saves time. B7's second run replaces STOI's measure with what a speech model
+hears (`speech_features.py`). The verdict is left to HASPI itself and to recognizers that
+no training uses.
 
 Training on a GPU may not repeat exactly. The score of the saved weights does.
 """
@@ -27,10 +31,11 @@ import torch
 from scipy.io import wavfile
 from torch.nn import functional
 
-from network import FS, Network
+from network import FS, HIDDEN, Network
 from render import P_REF, one_turn
 from responses import PLACES, placed_sources
 from soft_haspi import soft_haspi
+from speech_features import SpeechFeatures, load
 
 SAMPLES = 4 * FS
 # Talk before the scene starts, whose echoes are still heard.
@@ -270,17 +275,26 @@ def match(ref, ear):
     return (correlation * weight).sum(-1) / weight.sum(-1)
 
 
-def improvements(network, batch, with_haspi=True):
-    """For each scene, against no device: in `match` and, if asked for, in `soft_haspi`."""
+class Match:
+    """`match`, used like the other measures."""
+
+    def reference(self, ref):
+        return ref
+
+    def score(self, ref, ear):
+        return match(ref, ear)
+
+
+def improvements(network, batch, measures):
+    """By measure and for each scene, against no device."""
     ref, unaided, microphones = mix(batch)
     heard = aided(unaided, network(microphones[:, 0], microphones[:, 1]))
-    found = [match(ref, heard) - match(ref, unaided)]
-    if with_haspi:
-        haspi = soft_haspi(SAMPLES, ref.device)
-        clean = haspi.reference(ref)
+    found = {}
+    for name, measure in measures.items():
+        clean = measure.reference(ref)
         with torch.no_grad():
-            before = haspi.score(clean, unaided)
-        found.append(haspi.score(clean, heard) - before)
+            before = measure.score(clean, unaided)
+        found[name] = measure.score(clean, heard) - before
     return found
 
 
@@ -328,9 +342,9 @@ def check(network, batches):
     """Mean improvement in `soft_haspi` over held-back rooms and talkers, in all and by situation."""
     by_stratum = defaultdict(list)
     for batch, strata in batches:
-        for stratum, delta in zip(
-            strata, improvements(network, batch)[1].tolist(), strict=True
-        ):
+        haspi = {"haspi": soft_haspi(SAMPLES, batch["owner"].device)}
+        found = improvements(network, batch, haspi)["haspi"]
+        for stratum, delta in zip(strata, found.tolist(), strict=True):
             by_stratum[stratum].append(delta)
     means = {stratum: float(np.mean(d)) for stratum, d in sorted(by_stratum.items())}
     return float(np.mean(list(means.values()))), means
@@ -347,8 +361,13 @@ def main():
     parser.add_argument("data", type=Path, help="recordings, catalog and responses")
     parser.add_argument("out", type=Path, help="folder for the results")
     parser.add_argument("--steps", type=int, default=5000)
+    parser.add_argument("--hidden", type=int, default=HIDDEN, help="units; B7 has 384")
     parser.add_argument(
-        "--haspi-weight", type=float, default=2.0, help="next to 1 for STOI's measure"
+        "--match-weight", type=float, default=1.0, help="of STOI's measure in the goal"
+    )
+    parser.add_argument("--haspi-weight", type=float, default=2.0)
+    parser.add_argument(
+        "--speech-weight", type=float, default=0.0, help="needs `transformers`"
     )
     parser.add_argument("--batch", type=int, default=24)
     parser.add_argument("--rate", type=float, default=2e-3)
@@ -357,6 +376,14 @@ def main():
     parser.add_argument("--device", default=best_device(), help="cpu, mps or cuda")
     parser.add_argument("--start", type=Path, help="weights to go on from (network.pt)")
     args = parser.parse_args()
+    weights = {
+        "match": args.match_weight,
+        "haspi": args.haspi_weight,
+        "speech": args.speech_weight,
+    }
+    weights = {name: weight for name, weight in weights.items() if weight > 0}
+    if not weights:
+        parser.error("nothing to learn: every weight is 0")
     args.out.mkdir(parents=True, exist_ok=True)
 
     device = torch.device(args.device)
@@ -371,7 +398,14 @@ def main():
         )
     ]
 
-    network = Network().to(device)
+    make_measure = {
+        "match": Match,
+        "haspi": lambda: soft_haspi(SAMPLES, device),
+        "speech": lambda: SpeechFeatures(load(device)),
+    }
+    measures = {name: make_measure[name]() for name in weights}
+
+    network = Network(args.hidden).to(device)
     if args.start:
         network.load_state_dict(torch.load(args.start, map_location=device))
     else:
@@ -396,10 +430,8 @@ def main():
     recent = []
     for step, arrays in enumerate(prefetch(make, args.steps), 1):
         batch = to_device(arrays, device)
-        found = improvements(network, batch, with_haspi=args.haspi_weight > 0)
-        loss = -value(found[0])
-        if args.haspi_weight > 0:
-            loss = loss - args.haspi_weight * value(found[1])
+        found = improvements(network, batch, measures)
+        loss = -sum(weights[name] * value(delta) for name, delta in found.items())
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(
@@ -426,11 +458,11 @@ def main():
             )
             torch.save(network.state_dict(), args.out / "network.pt")
 
-    weights = network.to_bytes()
-    (args.out / "b6_network.weights").write_bytes(weights)
-    digest = hashlib.sha256(weights).hexdigest()
+    learned = network.to_bytes()
+    (args.out / "network.weights").write_bytes(learned)
+    digest = hashlib.sha256(learned).hexdigest()
     print(json.dumps({"weights_sha256": digest}), file=log, flush=True)
-    print(f"{len(weights)} bytes of weights, SHA-256 {digest}")
+    print(f"{len(learned)} bytes of weights, SHA-256 {digest}")
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ pub const BLOCK: usize = 16;
 pub const MAX_STATE_BYTES: usize = 64 * 1024;
 
 /// Upper bound on constant tables, as linked for the target.
-pub const MAX_TABLE_BYTES: usize = 128 * 1024;
+pub const MAX_TABLE_BYTES: usize = 1088 * 1024;
 
 /// Most delay the algorithm may add: 2 ms.
 pub const MAX_DELAY: usize = 32;

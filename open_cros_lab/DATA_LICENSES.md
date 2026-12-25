@@ -5,13 +5,14 @@
 | MIT KEMAR, normal pinna | Head responses | Free to use, authors must be cited | Yes, `assets/mit_kemar_normal_pinna.sofa` |
 | LibriSpeech `dev-clean` | Development speech and babble | CC BY 4.0 | No, download it (see the README) |
 | LibriSpeech `train-clean-100` | Training networks, never scoring | CC BY 4.0 | No, download it (see the README) |
+| WavLM base plus, a speech model | Training B7, never scoring | **CC BY-SA 3.0** | No, `train.py` downloads it |
 | EasyCom `Device_ATFs_v2.h5` | Microphone responses on glasses | **CC BY-NC 4.0, non-commercial only** | No, download it (see the README) |
 
 KEMAR and LibriSpeech allow commercial use with credit. **EasyCom doesn't.** Before anything
 commercial, replace it with measurements of your own glasses (SPEC §5.1, `glasses_measured`) and
 get advice on whether programs tuned with it are affected. The clearest case is a network
-trained with it: `candidates/b6_network.weights` stays out of git, and has to be trained
-again on your own measurements.
+trained with it: `candidates/b6_network.weights` and `b7_network.weights` stay out of git, and
+have to be trained again on your own measurements.
 
 ## MIT KEMAR
 
@@ -36,6 +37,17 @@ again on your own measurements.
 - SHA-256: `84c5de7ac54e5351e0dcd6afc2637622f7da090e73097b916f8d19a7565757fd`
 - Changes made: `python/import_easycom.py` keeps the left temple microphone, mirrors it for
   the right side, and shifts it in time to match KEMAR. It always gives the same file.
+
+## WavLM base plus
+
+- By Microsoft, CC BY-SA 3.0 according to its model card
+- Cite: S. Chen et al., "WavLM: Large-Scale Self-Supervised Pre-Training for Full Stack Speech
+  Processing", arXiv:2110.13900, 2021.
+- Home: https://huggingface.co/microsoft/wavlm-base-plus, revision
+  `4c66d4806a428f2e922ccfa1a962776e232d487b`
+- `pytorch_model.bin`, SHA-256 `3bb273a6ace99408b50cfc81afdbb7ef2de02da2eab0234e18db608ce692fe51`
+- Used unchanged, to compare sounds while B7 trains. B7 holds none of its weights. Get advice
+  before anything commercial on whether "share alike" reaches a network trained this way.
 
 ## LibriSpeech
 

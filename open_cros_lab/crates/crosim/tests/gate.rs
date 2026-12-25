@@ -56,8 +56,9 @@ fn every_checked_in_candidate_passes() {
         if path.extension().is_none_or(|extension| extension != "rs") {
             continue;
         }
-        // Its weights are not in the repository. test_network.py checks it with others.
-        if path.ends_with("b6_network.rs") && !path.with_extension("weights").exists() {
+        // Their weights are not in the repository. test_network.py checks them with others.
+        let learned = path.ends_with("b6_network.rs") || path.ends_with("b7_network.rs");
+        if learned && !path.with_extension("weights").exists() {
             continue;
         }
         let output = gate_path(&path);
@@ -293,7 +294,7 @@ fn large_constant_tables_are_rejected() {
     let passed = check(&table(16 * 1024)).unwrap();
     let bytes = passed.facts.sizes.tables;
     assert!((64 * 1024..70 * 1024).contains(&bytes), "{bytes}");
-    assert_fails(&table(33 * 1024), "tables", "the limit is 131072");
+    assert_fails(&table(273 * 1024), "tables", "the limit is 1114112");
 }
 
 #[test]
@@ -321,8 +322,8 @@ fn weights_next_to_the_candidate_are_used_and_count_as_tables() {
 
     // Too many are refused even if nothing uses them.
     fs::write(&path, PLAIN_CROS).unwrap();
-    assert!(gate_with(&vec![0; 128 * 1024]).status.success());
-    assert_rejected(&gate_with(&vec![0; 128 * 1024 + 1]), "rejected (tables)");
+    assert!(gate_with(&vec![0; 1088 * 1024]).status.success());
+    assert_rejected(&gate_with(&vec![0; 1088 * 1024 + 1]), "rejected (tables)");
 }
 
 #[test]

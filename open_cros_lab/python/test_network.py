@@ -12,6 +12,7 @@ from network import (
     FEATURES,
     FRAME,
     FS,
+    HIDDEN,
     HOP,
     TAPS,
     Network,
@@ -29,19 +30,22 @@ def noise(seed, *shape):
     )
 
 
-def network():
+def network(hidden=HIDDEN):
     """Untrained, but with inputs of a sensible size."""
     torch.manual_seed(0)
-    net = Network()
+    net = Network(hidden)
     net.mean[: 2 * BANDS] = -6.0
     net.scale[:] = 0.7
     return net
 
 
-def test_the_rust_candidate_plays_the_same(tmp_path):
-    source = LAB / "candidates/b6_network.rs"
-    net = network()
-    weights = tmp_path / "b6_network.weights"
+@pytest.mark.parametrize(
+    ("name", "hidden"), [("b6_network", HIDDEN), ("b7_network", 384)]
+)
+def test_the_rust_candidate_plays_the_same(tmp_path, name, hidden):
+    source = LAB / f"candidates/{name}.rs"
+    net = network(hidden)
+    weights = tmp_path / f"{name}.weights"
     weights.write_bytes(net.to_bytes())
     net.round_to_file()
 

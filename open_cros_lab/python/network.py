@@ -1,7 +1,8 @@
 """B6: a small network that sets the gain of each frequency band (SPEC §9.6).
 
 Everything the device does is here in PyTorch, so that training sees what the listener
-would hear. `candidates/b6_network.rs` does the same in Rust.
+would hear. `candidates/b6_network.rs` does the same in Rust. B7 is this with 384 units, in
+`candidates/b7_network.rs`.
 
 Every `HOP` samples, the last `FRAME` samples of both microphones become band levels, and
 the network turns those into one gain per band and microphone. Each set of gains becomes
@@ -115,15 +116,15 @@ def features(good, deaf, weights):
 
 
 class Network(nn.Module):
-    def __init__(self):
+    def __init__(self, hidden=HIDDEN):
         super().__init__()
         self.register_buffer("weights", band_weights())
         # From the training data, so that every input is around 0 and of size 1.
         self.register_buffer("mean", torch.zeros(FEATURES))
         self.register_buffer("scale", torch.ones(FEATURES))
-        self.enter = nn.Linear(FEATURES, HIDDEN)
-        self.memory = nn.GRU(HIDDEN, HIDDEN, batch_first=True)
-        self.leave = nn.Linear(HIDDEN, 2 * BANDS)
+        self.enter = nn.Linear(FEATURES, hidden)
+        self.memory = nn.GRU(hidden, hidden, batch_first=True)
+        self.leave = nn.Linear(hidden, 2 * BANDS)
 
     def features(self, good, deaf):
         """From the sound before each hop, so the first one hears only silence."""

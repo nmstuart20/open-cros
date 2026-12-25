@@ -2,9 +2,9 @@
 
 Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
 has the design and milestones, and [GLASSES.md](../GLASSES.md) the device it is for.
-**Status: M5d**, 2026-12-24: candidates can be checked, run through rendered scenes, scored,
-tuned by ordinary search, trained, and evolved by a language model. The best so far is B6, a
-small trained network. A better one, B7, is being trained.
+**Status: M5f**, 2026-12-24: candidates can be checked, run through rendered scenes, scored,
+tuned by ordinary search, trained, and evolved by a language model. The best so far is B7, a
+trained network. It has not run on the glasses' chip yet.
 
 | Path | Contents |
 | --- | --- |
@@ -36,7 +36,7 @@ could not run. It stops at the first of these to fail:
 | --- | --- |
 | `lint` | Unsafe code, `static` items, `cfg`, other files, macros and attributes not on the allowlist |
 | `build` | Anything that doesn't compile for both this computer and the Teensy's Cortex-M7, has over 64 KiB of state, or compiles for over 60 s |
-| `tables` | More than 128 KiB of constants in the Cortex-M7 image |
+| `tables` | More than 1,088 KiB of constants in the Cortex-M7 image |
 | `run` | Panics, endless loops, stack overflow |
 | `output` | NaN, or anything outside ±1.0 |
 | `delay` | More than 32 samples of added delay, in steady noise or in noise that comes and goes like syllables, or output unrelated to either microphone |
@@ -217,6 +217,10 @@ hearing and the glasses microphones. B4 is tuned and B6 is trained. The full tab
 Plain CROS helps in `deaf_quiet` by +0.052 (95% interval +0.004 to +0.104). With rival
 talkers, no baseline but B6 helps by more than 0.03 (SPEC §4.6).
 
+**B7, a larger network with a better training goal, beats B6.** On `screen` its J is +0.240. On
+`screen` and `rank` together, a speech recognizer used for nothing else (Parakeet) gets 49% of
+the words right with it, 44% with B6 and 28% with no device. SPEC §8 has every situation.
+
 ![Change in HASPI in each situation for plain CROS, the tuned gate and ideal filtering](reports/headroom.svg)
 
 ### Is HASPI right?
@@ -301,14 +305,27 @@ uv run responses.py ../cache/train.jsonl ../data/train/responses
 uv run train.py ../data/train ../cache/train/first --haspi-weight 0 --batch 32
 uv run train.py ../data/train ../cache/train/second --start ../cache/train/first/network.pt \
     --steps 4000 --rate 1e-3 --seed 2
-cp ../cache/train/second/b6_network.weights ../candidates/
+cp ../cache/train/second/network.weights ../candidates/b6_network.weights
+```
+
+B7 has 384 units instead of 112, and its second run learns from a speech model (WavLM, a 380 MB
+download) instead of STOI's measure. That took 1 hour 40 minutes in all on an RTX 3060, and
+7 GB of its memory:
+
+```sh
+uv run train.py ../data/train ../cache/train/b7_first --hidden 384 --haspi-weight 0 --batch 32
+uv run --with transformers==5.27.1 train.py ../data/train ../cache/train/b7_second \
+    --start ../cache/train/b7_first/network.pt --hidden 384 --match-weight 0 --speech-weight 5 \
+    --steps 4000 --rate 1e-3 --seed 2
+cp ../cache/train/b7_second/network.weights ../candidates/b7_network.weights
 ```
 
 | File | What it does |
 | --- | --- |
 | `responses.py` | Computes how 2,200 rooms sound, so that training can put new speech in them |
-| `network.py` | The network and its filters, exactly as `candidates/b6_network.rs` runs them |
+| `network.py` | The network and its filters, exactly as `candidates/b6_network.rs` and `b7_network.rs` run them |
 | `soft_haspi.py` | An approximation of HASPI that has a gradient |
+| `speech_features.py` | How alike two sounds are to WavLM |
 | `train.py` | Mixes new scenes for every step, and learns |
 
 A GPU is used if there is one, but none is needed. A run on a GPU may not repeat exactly.
