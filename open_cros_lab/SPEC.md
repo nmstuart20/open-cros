@@ -84,6 +84,7 @@ open-cros-sim/
     cros-abi/                # no_std: Block, Ctx, constants
     cros-dsp/                # no_std: reviewed FFT, biquad, envelope helpers
     cros-candidate/          # shim that compiles one candidate file
+    cros-kit/                # no_std: all that the kit does with sound (§6.6)
     crosim/                  # CLI: gen, gate, run, fitness, report
   python/
     render.py  score.py  evaluator.py  tune.py
@@ -97,7 +98,7 @@ open-cros-sim/
   candidates/                # baselines, also used as evolution seeds
   scenes/                    # dev templates only
   evolve/config.yaml
-  firmware/                  # later: the program for the glasses
+  firmware/                  # the program for the Alif kit (§6.6)
   DATA_LICENSES.md
 ```
 
@@ -502,9 +503,30 @@ So one step takes about a fifth to a quarter of its 4 ms.
 
 **What is left for the main processor** is about 165,000 instructions per block on the development computer, against a limit of 200,000 cycles: 84,000 for the filters, 39,000 for listening, and 42,000 for playing and the rest.
 
-- **That is an average.** As B8 is now, all filters are worked out in one block, about 380,000 instructions with the playing, which is too close to the 400,000 cycles that a block has. On the kit, spread them: listen in the first block, let the unit work during the second, and make filters in the third and fourth. By these counts, the busiest block then takes about 265,000.
+- **That is an average, and for another processor.** On an emulated Cortex-M55 it is 258,000 (§6.6).
 - **Not checked:** the time is an estimate, with guessed memory latencies (`assets/alif_e8_vela.ini`). The sound was compared using TensorFlow Lite's reference arithmetic on this computer. The unit's own sigmoid and tanh may round differently. Power is unknown. All three need the kit (M7).
-- **On the kit,** the compiled file needs Arm's driver and TensorFlow Lite for Microcontrollers.
+- **On the kit,** only Arm's driver is needed. `npu.py` writes Vela's commands and weights as plain files, with one step whose result is known.
+
+### 6.6 The program on the kit
+
+`firmware/` is Zephyr and C around `crates/cros-kit`, which has everything about the sound: levels, algorithm, limiter and mute. Its README has the wiring, the commands and what to do when the kit arrives. **It has not run on the kit.**
+
+**What was tested, 2026-12-25:** three seconds of a rendered scene, and three of noise, through the whole program on an emulated Cortex-M55 (QEMU). The sound is the same as on this computer, bit for bit, with B6, with B8 and with neither. The emulator has no neural unit, so B8's network ran in software there.
+
+**Order of work.** Each block first plays, and then thinks. Its sound is on the way before the slow part begins, so that part may take longer than a block now and then:
+
+| Block of a hop | Work after playing | Instructions |
+|---|---|---|
+| each | filters the sound and hands it on | 46,000 |
+| 1 | listens, starts the neural unit | 280,000 |
+| 2 | nothing, while the unit works | 14,000 |
+| 3 | reads the gains, makes one and a half pairs of filters | 276,000 |
+| 4 | makes the other one and a half | 277,000 |
+
+- **Whether it is fast enough is open.** B8 needs 258,000 instructions per block on average. A vector instruction can take two cycles on this processor. If all did, that would be about 350,000 of the 400,000 cycles, without waiting for memory. The kit reports the real times. If it is too slow, start with the Fourier transform, which is about a third of the work.
+- **B6 can't play before it has thought.** Its busiest block takes 357,000 instructions, so it gets one more millisecond of delay on the kit.
+- **The emulator found two faults** that tests on this computer couldn't: a stack that was too small, and a compiler error. Rust 1.99.1 can turn whole numbers into wrong fractions for this processor's vector unit. `firmware/check_rust.sh` now stops such a build.
+- **Clocks:** microphones and speaker both run from the same 76.8 MHz, so they can't drift apart. The microphones get 768 kHz, which is inside a range that the IM72D128 allows. Alif's example records at 8 kHz.
 
 ---
 
@@ -1093,6 +1115,7 @@ For the five microphones in [GLASSES.md](../GLASSES.md):
 
 **M7: Hardware check**
 - B6 on the Alif kit, then B8 with its network on a neural unit (§6.5), real cycle counts, measured delay and power, mic recordings replayed through the simulator (GLASSES.md, step 2)
+- **Ready 2026-12-25:** the program (§6.6), tested on an emulated processor only
 - *Done when:* the kit's output matches the host within 1e-4, and the assumed values in this spec are replaced with measured ones
 
 **M8: Public leaderboard**

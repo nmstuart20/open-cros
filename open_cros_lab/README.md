@@ -4,7 +4,8 @@ Offline simulator and scoring harness for one-ear hearing. [SPEC.md](SPEC.md)
 has the design and milestones, and [GLASSES.md](../GLASSES.md) the device it is for.
 **Status: M5g**, 2026-12-25: candidates can be checked, run through rendered scenes, scored,
 tuned by ordinary search, trained, and evolved by a language model. The best so far is B8, a
-trained network that hears five microphones. It has not run on the glasses' chip yet.
+trained network that hears five microphones. The program that runs it on the glasses' chip is
+written, but has only run on an emulated one.
 
 | Path | Contents |
 | --- | --- |
@@ -12,6 +13,8 @@ trained network that hears five microphones. It has not run on the glasses' chip
 | `crates/cros-dsp/` | `no_std` building blocks that candidates may use |
 | `crates/cros-candidate/` | Shim that compiles one candidate file, for this computer and for a Cortex-M |
 | `crates/crosim/` | The command-line tool: `gen`, `gate`, `run`, `unaided`, `oracle` and `report` |
+| `crates/cros-kit/` | What the Alif kit does with sound: levels, algorithm, limiter and mute |
+| `firmware/` | The rest of the program for the kit. Start with its [README](firmware/README.md) |
 | `Containerfile` | The sandbox that candidates are compiled and run in |
 | `evolve/` | Settings and instructions for evolution |
 | `candidates/` | Baselines, later used as evolution seeds |
@@ -373,7 +376,8 @@ uv run npu.py ../candidates/b8_network.weights ../cache/npu \
     --ranges ../cache/npu/ranges.jsonl --scenes ../cache/select.jsonl
 ```
 
-The files it writes contain the weights, so they stay out of git too.
+It also writes `u55/kit/`, which [the kit's program](firmware/README.md) needs. The files contain
+the weights, so they stay out of git too.
 
 ## Evolution
 

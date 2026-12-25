@@ -1,0 +1,22 @@
+[package]
+name = "cros-kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+cros-abi = { path = "../cros-abi" }
+cros-dsp = { path = "../cros-dsp" }
+libm = { version = "0.2.16", default-features = false }
+
+[dev-dependencies]
+crosim = { path = "../crosim" }
+
+# Which algorithm the kit runs. Without any, the front right microphone goes straight to
+# the speaker. Both need their weights file, which isn't in git.
+[features]
+b6 = []
+b8 = []
+# B8's network on the main processor, for the emulator. Far too slow for the kit.
+software-unit = []

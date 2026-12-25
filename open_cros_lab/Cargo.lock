@@ -168,6 +168,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cros-kit"
+version = "0.1.0"
+dependencies = [
+ "cros-abi",
+ "cros-dsp",
+ "crosim",
+ "libm",
+]
+
+[[package]]
 name = "crosim"
 version = "0.1.0"
 dependencies = [

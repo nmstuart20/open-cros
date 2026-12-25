@@ -1,0 +1,37 @@
+# Builds the kit's program, and runs it on an emulated Cortex-M55. From open_cros_lab:
+#
+#   podman build -t open-cros-lab-kit firmware
+FROM docker.io/library/rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7
+
+RUN printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\n' > /etc/apt/apt.conf.d/80-retry \
+    && apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        cmake curl device-tree-compiler git gperf ninja-build python3-venv qemu-system-arm wget xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+ENV RUSTUP_TOOLCHAIN=1.99.1
+RUN for try in 1 2 3 4 5; do \
+        timeout 60 rustup target add thumbv8m.main-none-eabihf && exit 0; \
+    done; exit 1
+
+ARG SDK=0.17.0
+RUN set -e; cd /opt; machine=$(uname -m); \
+    url=https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v$SDK; \
+    curl -fsSL --retry 5 -O $url/sha256.sum; \
+    for file in zephyr-sdk-${SDK}_linux-${machine}_minimal toolchain_linux-${machine}_arm-zephyr-eabi; do \
+        curl -fsSL --retry 5 -O $url/$file.tar.xz; \
+        grep " $file.tar.xz$" sha256.sum | sha256sum --check; \
+    done; \
+    tar xf zephyr-sdk-*.tar.xz; \
+    tar xf toolchain_*.tar.xz -C zephyr-sdk-$SDK; \
+    rm *.tar.xz sha256.sum; \
+    zephyr-sdk-$SDK/setup.sh -c
+
+COPY west.yml /work/manifest/west.yml
+WORKDIR /work
+RUN python3 -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir west==1.5.0 \
+    && /opt/venv/bin/west init -l manifest \
+    && /opt/venv/bin/west update --narrow --fetch-opt=--depth=1 \
+    && /opt/venv/bin/pip install --no-cache-dir -r zephyr/scripts/requirements-base.txt
+ENV PATH=/opt/venv/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    ZEPHYR_BASE=/work/zephyr ZEPHYR_TOOLCHAIN_VARIANT=zephyr HOME=/tmp

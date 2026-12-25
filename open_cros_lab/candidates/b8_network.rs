@@ -368,6 +368,12 @@ impl Algo {
     }
 
     fn filters_for(&mut self, gains: &[f32; MICS * BANDS], one: usize, other: usize) {
+        self.begin_filters(gains, one, other);
+        self.finish_filters(one, other);
+    }
+
+    /// Leaves the logarithms of the two filters' spectra in `re` and `im`.
+    fn begin_filters(&mut self, gains: &[f32; MICS * BANDS], one: usize, other: usize) {
         let (re, im) = (&mut self.re, &mut self.im);
         each_bin(|bin, band, share| {
             let gain = |beam: usize| {
@@ -385,6 +391,10 @@ impl Algo {
             (re[FRAME - n], im[FRAME - n]) = (0.0, 0.0);
         }
         FFT.forward(re, im);
+    }
+
+    fn finish_filters(&mut self, one: usize, other: usize) {
+        let (re, im) = (&mut self.re, &mut self.im);
         // The two spectra, and then their exponentials.
         let (mut a, mut b) = ([[0.0; BINS]; 2], [[0.0; BINS]; 2]);
         for bin in 0..BINS {

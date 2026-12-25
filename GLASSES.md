@@ -47,7 +47,7 @@ In simulation, going from two to five microphones raised the word measure by 0.0
 
 Speed of the neural units doesn't decide this. B6 needs about 27 million multiplications a second, well under 1% of what either chip can do. The E4 wins on memory: its permanent memory would hold a network 20 to 50 times the size of B6 without another chip.
 
-**The main processor is slower than the Teensy's:** 400 MHz against 600. B6 needs about 128,000 instructions per millisecond on the development computer, and half of the E4's time is about 200,000 cycles. Whether it fits has to be measured (step 2). If it doesn't, its network moves to a neural unit.
+**The main processor is slower than the Teensy's:** 400 MHz against 600. On an emulated processor of the same kind, B8 needs about 258,000 instructions per millisecond, without its network, which runs on a neural unit. There are 400,000 cycles, and some instructions take two. So it may fit, but not with much to spare, and has to be measured (step 2).
 
 **What will limit the network** is battery, heat and delay. A 120 mAh battery holds about 0.44 Wh:
 
@@ -105,6 +105,8 @@ Order first:
 | miniDSP EARS, to measure loudness. Needed before the first wear | $299 |
 
 The Infineon flexible boards are 25 × 4.5 mm, with a 4 × 3 × 1.2 mm microphone. Wires can be soldered straight onto them. The Adafruit boards are 14 × 12.8 mm, too wide for the arms, so they're only for the desk.
+
+The program for all of these steps is written, and tested on an emulated processor. How to build it, wire it and go through the steps: [firmware](open_cros_lab/firmware/README.md).
 
 Work in this order:
 

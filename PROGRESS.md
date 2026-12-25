@@ -13,7 +13,7 @@ will run on them. Everything else is paused.
 | Step in [GLASSES.md](GLASSES.md) | Status |
 | --- | --- |
 | 1. Open the glasses | **In progress.** The glasses are here, turn on and play sound. Not opened yet. FCC photos studied |
-| 2. Get the kit working on the desk | Waiting for parts |
+| 2. Get the kit working on the desk | Waiting for parts. **The program is written** ([firmware](open_cros_lab/firmware/README.md)), and has only run on an emulated processor |
 | 3. First wearable | Not started |
 | 4. Train for five microphones | Works in simulation (B8). Our own microphones are not measured yet |
 | 5. Everything inside the frame | Not started |
@@ -42,8 +42,9 @@ Parts:
 ## Next
 
 1. Open the right arm of the glasses, then measure and photograph it.
-2. When the kit arrives: one microphone to the audio output, then five, then B6.
-3. Run B8 on the kit, with its converted network on a neural unit, and measure speed and power.
+2. When the kit arrives: check the pins on its schematic, then go through
+   [the steps](open_cros_lab/firmware/README.md#when-the-kit-arrives): one microphone, five, B6, B8.
+3. Measure whether B8 is fast enough on the kit. The emulator says it will be close.
 4. With the first wearable: measure the path from the speaker back to each microphone, and how
    the microphones hear each direction. Then train again on both.
 

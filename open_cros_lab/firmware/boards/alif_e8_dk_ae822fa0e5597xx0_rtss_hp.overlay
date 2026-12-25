@@ -1,0 +1,77 @@
+/* How the kit DK-E8 is wired for this program (README.md). */
+#include <zephyr/dt-bindings/dma/alif_dma_event_router.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	aliases {
+		microphones = &pdm;
+		speaker = &i2s3;
+	};
+	chosen {
+		/* All of the flash that this core has, not one of two halves for updates. */
+		/delete-property/ zephyr,code-partition;
+	};
+};
+
+/* Pressing the joystick. */
+&button0 {
+	gpios = <&lpgpio 4 GPIO_ACTIVE_LOW>;
+};
+
+&dma0 {
+	status = "okay";
+};
+
+&evtrtr0 {
+	status = "okay";
+};
+
+&pdm {
+	dmas = <&evtrtr0 ALIF_DMA_ENCODE(0, 2, 1) 31>;
+	dma-names = "rxdma";
+	/* Take away what is constant. */
+	bypass_iir_filter = <0>;
+	status = "okay";
+};
+
+/* All of our microphones share the clock on P0_5. Pair 0 answers on P0_4, pair 1 on P0_6
+ * and pair 3 on P5_1. The board's own two are pair 2, with a clock of their own. Zephyr's
+ * usual pins for pair 1 belong to the memory chip and the SD card slot here. */
+&pinctrl_pdm0 {
+	group0 {
+		pinmux = <PIN_P0_5__PDM_C0_A>, <PIN_P6_7__PDM_C2_A>;
+	};
+	group1 {
+		pinmux = <PIN_P0_4__PDM_D0_A>, <PIN_P0_6__PDM_D1_A>,
+			 <PIN_P5_4__PDM_D2_B>, <PIN_P5_1__PDM_D3_A>;
+	};
+};
+
+/* The usual one would touch the other pins, too. */
+&pinctrl_pdm0_sleep {
+	group0 {
+		pinmux = <PIN_P0_5__GPIO>, <PIN_P6_7__GPIO>, <PIN_P0_4__GPIO>,
+			 <PIN_P0_6__GPIO>, <PIN_P5_4__GPIO>, <PIN_P5_1__GPIO>;
+	};
+};
+
+&i2s3 {
+	status = "okay";
+};
+
+&i2c1 {
+	status = "okay";
+
+	codec: codec@1a {
+		compatible = "wolfson,wm8904";
+		reg = <0x1a>;
+	};
+};
+
+&wdog0 {
+	status = "okay";
+};
+
+&ethosu0 {
+	status = "okay";
+};

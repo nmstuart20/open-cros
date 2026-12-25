@@ -175,20 +175,20 @@ impl Biquad {
 
 /// The firmware's `PeakLimiter` and the hard clip that follows it: instant attack,
 /// exponential release, no lookahead.
-struct Limiter {
+pub struct Limiter {
     release: f32,
     envelope: f32,
 }
 
 impl Limiter {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             release: libm::exp(-1.0 / (RELEASE_S * FS as f64)) as f32,
             envelope: 0.0,
         }
     }
 
-    fn process(&mut self, x: f32) -> f32 {
+    pub fn process(&mut self, x: f32) -> f32 {
         self.envelope = x.abs().max(self.envelope * self.release);
         let gain = if self.envelope > CEILING_PA {
             CEILING_PA / self.envelope
@@ -196,6 +196,12 @@ impl Limiter {
             1.0
         };
         (x * gain).clamp(-CEILING_PA, CEILING_PA)
+    }
+}
+
+impl Default for Limiter {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

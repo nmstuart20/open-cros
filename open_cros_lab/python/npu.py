@@ -10,6 +10,7 @@ spectra before it and the filters after it stay on the main processor.
   `--ranges` are scenes that the size of each signal is measured on. Use training scenes.
 - `b8_step.json`: what the numbers going in and out stand for, and all that is found below.
 - `u85/`, `u55/`: the same, compiled by Arm's Vela, with its estimate of the time.
+- `u55/kit/`: what the kit's program in `firmware/` needs of it.
 
 It then plays `--scenes` with that step, and compares the sound with the original's.
 """
@@ -300,17 +301,21 @@ def difference(network, model, manifest, cache):
     }
 
 
-def compile_for(unit, memory, model, out):
-    """Vela's estimate of the milliseconds for one step, and the KiB it takes. Fails if
-    anything would be left to the processor."""
+def vela(unit, memory, model, folder, *more):
+    """Fails if anything would be left to the processor."""
     accelerator, system = UNITS[unit]
-    folder = out / unit / memory.lower()
     command = [Path(sys.executable).with_name("vela"), model]
     command += ["--accelerator-config", accelerator, "--output-dir", folder]
     command += ["--config", CONFIG, "--system-config", system, "--memory-mode", memory]
-    run = subprocess.run(command, capture_output=True, text=True, check=False)
+    run = subprocess.run([*command, *more], capture_output=True, text=True, check=False)
     if run.returncode or "CPU operators = 0" not in run.stdout.replace("  ", " "):
         raise SystemExit(run.stdout + run.stderr)
+
+
+def compile_for(unit, memory, model, out):
+    """Vela's estimate of the milliseconds for one step, and the KiB it takes."""
+    folder = out / unit / memory.lower()
+    vela(unit, memory, model, folder)
     summary = next(folder.glob("*_summary_*.csv"))
     with summary.open() as file:
         found = next(csv.DictReader(file))
@@ -320,6 +325,58 @@ def compile_for(unit, memory, model, out):
         "signals_kib": float(found["sram_memory_used"]),
         "weights_kib": sum(float(found[f"{kind}_memory_used"]) for kind in flash),
     }
+
+
+def example(model, features):
+    """One step in the middle of a scene, as the bytes that go in and have to come out:
+    features, memory, gains and new memory."""
+    run = Step(model)
+    run.gains(features[: len(features) // 2])
+    memory = run.interpreter.get_tensor(run.outputs[1]["index"])
+    scale = run.inputs[0]["quantization"][0]
+    hop = np.clip(np.round(features[len(features) // 2] / scale), -FULL, FULL)
+    going_in = [hop.astype(np.int16)[None], memory]
+    for x, values in zip(run.inputs, going_in, strict=True):
+        run.interpreter.set_tensor(x["index"], values)
+    run.interpreter.invoke()
+    coming_out = [run.interpreter.get_tensor(x["index"]) for x in run.outputs]
+    return b"".join(x.astype("<i2").tobytes() for x in going_in + coming_out)
+
+
+def write_for_kit(model, units, check, folder):
+    """The commands and weights for the neural unit, without TensorFlow around them, and
+    where in its working memory everything goes."""
+    vela("u55", "Weights_In_Mram", model, folder, "--output-format", "raw")
+    with np.load(folder / f"{model.stem}_vela.npz") as found:
+        # With `tobytes`, because numpy leaves zeros at the end out of a string.
+        commands, weights = (found[f"{x}_data"].tobytes() for x in ("cmd", "weight"))
+        regions = [int(found["weight_region"]), int(found["scratch_region"])]
+        regions += [
+            int(x) for way in ("input", "output") for x in found[f"{way}_region"]
+        ]
+        places = [int(x) for way in ("input", "output") for x in found[f"{way}_offset"]]
+        sizes = [
+            2 * int(shape[-1])
+            for way in ("input", "output")
+            for shape in found[f"{way}_shape"]
+        ]
+        arena = int(found["scratch_size"])
+    if regions != [0, 1, 1, 1, 1, 1] or sizes != [
+        2 * x["size"] for x in units.values()
+    ]:
+        raise SystemExit(
+            "Vela arranged the step differently from what firmware/ expects"
+        )
+    lines = ["/* Written by python/npu.py. */", "#pragma once"]
+    lines.append(f"#define STEP_ARENA_BYTES {arena}")
+    lines.append(f"#define STEP_FEATURE_STEP {units['features']['unit']!r}f")
+    for name, place, size in zip(units, places, sizes, strict=True):
+        lines.append(f"#define STEP_{name.upper()}_AT {place}")
+        lines.append(f"#define STEP_{name.upper()}_BYTES {size}")
+    (folder / "step.h").write_text("\n".join(lines) + "\n")
+    (folder / "commands.bin").write_bytes(commands)
+    (folder / "weights.bin").write_bytes(weights)
+    (folder / "check.bin").write_bytes(check)
 
 
 def main():
@@ -351,6 +408,7 @@ def main():
             print(
                 f"{unit}, {memory.lower().replace('_', ' ')}: {found['ms']:.2f} ms per step"
             )
+    write_for_kit(file, units, example(model, features.numpy()), args.out / "u55/kit")
     if args.scenes:
         found = difference(network, model, args.scenes, args.cache)
         report["difference"] = found
