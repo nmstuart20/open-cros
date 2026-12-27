@@ -167,7 +167,9 @@ def test_five_microphones_are_named_by_side(head, sources, five_mics, deaf_side)
 
 def test_more_microphones_leave_the_first_two_alone(head, sources, late_mics, tmp_path):
     two = Head(late_mics)
-    x, y, z = two.directions.T
+    # From `head`, as in `late_mics`, so that both files hold the same directions to the
+    # last bit. Some reflections are exactly between two, and rounding would pick one.
+    x, y, z = head.directions.T
     irs = sofa_responses(late_mics)
     others = np.random.default_rng(0).normal(size=(len(x), 3, irs.shape[2]))
     irs = np.concatenate([irs, others], axis=1)
