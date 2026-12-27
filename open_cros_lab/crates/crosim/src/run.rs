@@ -8,15 +8,24 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use cros_abi::FS;
+use cros_abi::{FS, MICS};
 
 use crate::{
     Failure,
     catalog::sha256_hex,
-    device::{Stems, aided},
-    gate::{Candidate, SceneDelays},
+    device::{DEAF, Signals, Stems, aided},
+    feedback::{Feedback, MOST_MARGIN_DB},
+    gate::{Candidate, SceneDelays, feedback_margin},
     scene::Manifest,
 };
+
+/// What `render.py` calls the microphones, in the order of `Block`. Scenes made with a
+/// response file for two microphones have only the first two.
+const MIC_STEMS: [&str; MICS] = ["good", "deaf", "good_rear", "deaf_rear", "center"];
+
+/// The feedback margin takes 8 plays, so it is measured in this many scenes of each template.
+/// What an algorithm amplifies depends on the sound, so noise alone wouldn't do.
+const MARGIN_SCENES: usize = 1;
 
 /// Lowest gain reported, so that silence is still a number.
 const SILENT_DB: f64 = -60.0;
@@ -28,6 +37,9 @@ pub enum Device<'a> {
         candidate: &'a Candidate,
         /// Measure its delay in the scenes, because the gate's probes could not.
         measure_delay: bool,
+        feedback: &'a Feedback,
+        /// Let the ear hear what the device plays when its microphones hear it too.
+        closed_loop: bool,
     },
     /// O2, which uses the clean stems.
     IdealMask {
@@ -79,6 +91,7 @@ struct Heard {
     /// Of the candidate's output and of the deaf-side microphone.
     energy: [f64; 2],
     delays: SceneDelays,
+    feedback_margin_db: f64,
 }
 
 /// What a candidate did over all scenes.
@@ -87,6 +100,8 @@ pub struct Summary {
     pub gain_db: f64,
     /// Only if it was asked for, and `None` for silence.
     pub delay: Option<usize>,
+    /// The lowest in the scenes where it was measured.
+    pub feedback_margin_db: f64,
 }
 
 impl Scene {
@@ -101,14 +116,27 @@ impl Scene {
             );
             Ok(samples)
         };
+        let mics = |sound: &str| -> Result<Signals> {
+            let mut mics = Signals::default();
+            for (signal, name) in mics.iter_mut().zip(MIC_STEMS) {
+                *signal = match self.has_every_microphone() || ["good", "deaf"].contains(&name) {
+                    true => read(&format!("{sound}_mic_{name}.wav"))?,
+                    false => vec![0.0; self.manifest.samples as usize],
+                };
+            }
+            Ok(mics)
+        };
         Ok(Stems {
             target_ear_good: read("target_ear_good.wav")?,
-            target_mic_good: read("target_mic_good.wav")?,
-            target_mic_deaf: read("target_mic_deaf.wav")?,
             noise_ear_good: read("noise_ear_good.wav")?,
-            noise_mic_good: read("noise_mic_good.wav")?,
-            noise_mic_deaf: read("noise_mic_deaf.wav")?,
+            target_mics: mics("target")?,
+            noise_mics: mics("noise")?,
         })
+    }
+
+    /// If not, the ones that are missing hear nothing but their own noise.
+    pub fn has_every_microphone(&self) -> bool {
+        self.folder.join("target_mic_center.wav").exists()
     }
 
     /// The good ear in this scene. `delay` is the device's own, in samples.
@@ -118,27 +146,37 @@ impl Scene {
         let unaided = stems.unaided(snr_db);
         let mut energy = [0.0; 2];
         let mut delays = SceneDelays::default();
+        let mut feedback_margin_db = MOST_MARGIN_DB;
         let output = match device {
             Device::None => {
                 return Ok(Heard {
                     ear: unaided,
                     energy,
                     delays,
+                    feedback_margin_db,
                 });
             }
             Device::Candidate {
                 candidate,
                 measure_delay,
+                feedback,
+                closed_loop,
             } => {
                 let seed = self.manifest.seed;
-                let (good, deaf) = stems.microphones(snr_db, seed);
-                let output = candidate.play(&good, &deaf)?;
+                let mics = stems.microphones(snr_db, seed);
+                let output = candidate.play(&mics)?;
                 if measure_delay {
-                    let inputs = [good.as_slice(), &deaf];
-                    delays = SceneDelays::measure(candidate, inputs, &output, seed.into())?;
+                    delays = SceneDelays::measure(candidate, &mics, &output, seed.into())?;
                 }
-                energy = [&output, &deaf].map(|x| x.iter().map(|&x| f64::from(x).powi(2)).sum());
-                output
+                energy =
+                    [&output, &mics[DEAF]].map(|x| x.iter().map(|&x| f64::from(x).powi(2)).sum());
+                if self.manifest.index < MARGIN_SCENES {
+                    feedback_margin_db = feedback_margin(candidate, &mics, &output, feedback)?;
+                }
+                match closed_loop {
+                    true => candidate.play_with(&mics, feedback)?,
+                    false => output,
+                }
             }
             Device::IdealMask { gain_db } => stems.ideal_mask(snr_db, gain_db),
         };
@@ -146,6 +184,7 @@ impl Scene {
             ear: aided(&unaided, &output, delay),
             energy,
             delays,
+            feedback_margin_db,
         })
     }
 }
@@ -185,6 +224,8 @@ pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result
         delays.add(std::mem::take(&mut heard.delays));
     }
     let delay = delays.delay()?;
+    let margins = finished.iter().map(|(_, heard)| heard.feedback_margin_db);
+    let feedback_margin_db = margins.fold(MOST_MARGIN_DB, f64::min);
 
     fs::create_dir_all(out)?;
     let mut energy = [0.0; 2];
@@ -196,6 +237,7 @@ pub fn run(scenes: &[Scene], device: Device, delay: usize, out: &Path) -> Result
     Ok(Summary {
         gain_db: gain_db.max(SILENT_DB),
         delay,
+        feedback_margin_db,
     })
 }
 

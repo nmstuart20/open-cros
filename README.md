@@ -24,6 +24,7 @@ This is a personal research project, not a medical device.
 | `GLASSES.md` | Plan for the glasses: design, parts, steps, open questions |
 | `PROGRESS.md` | Status of both tracks, decisions and next steps |
 | `docs/safety.md` | Loudness limits, checks before wearing, and the self-fit |
+| `docs/glasses-board.md` | Draft schematic plan for the board inside the glasses |
 | `open_cros_lab/` | The simulator: [how to use it](open_cros_lab/README.md), [its specification](open_cros_lab/SPEC.md), [data licenses](open_cros_lab/DATA_LICENSES.md) |
 | `docs/archive/` | [Older plans](docs/archive/README.md): the Teensy prototype and stock smart glasses |
 

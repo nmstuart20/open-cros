@@ -9,6 +9,7 @@ use std::{
 use crosim::{
     catalog::{Source, Split},
     device::{CEILING_PA, FIXED_DELAY, gaussian},
+    feedback::Feedback,
     run::{read_wav, write_wav},
     scene::{Inputs, generate},
     template::Template,
@@ -17,6 +18,7 @@ use rand_chacha::{ChaCha8Rng, rand_core::SeedableRng};
 
 const SCENES: usize = 3;
 const SAMPLES: usize = 48_000;
+const MICS: [&str; 5] = ["good", "deaf", "good_rear", "deaf_rear", "center"];
 
 fn lab(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -59,7 +61,8 @@ impl Rendered {
             fs::create_dir_all(&stems).unwrap();
             let mut rng = ChaCha8Rng::seed_from_u64(index as u64);
             for sound in ["target", "noise"] {
-                for place in ["ear_good", "mic_good", "mic_deaf"] {
+                let mics = MICS.map(|mic| format!("mic_{mic}"));
+                for place in ["ear_good".into()].iter().chain(&mics) {
                     let noise: Vec<f32> = (0..SAMPLES)
                         .map(|_| 0.04 * gaussian(&mut rng) as f32)
                         .collect();
@@ -132,6 +135,116 @@ fn plain_cros_adds_the_deaf_side_late_and_within_the_ceiling() {
             assert!((a - u).abs() <= CEILING_PA + 1e-6);
         }
     }
+}
+
+/// Plain CROS that plays this instead of the deaf side.
+fn playing(sound: &str) -> String {
+    let cros = fs::read_to_string(lab("candidates/b2_plain_cros.rs")).unwrap();
+    let deaf = "self.gain * x.deaf[n]";
+    assert!(cros.contains(deaf));
+    cros.replace(deaf, sound)
+}
+
+impl Rendered {
+    fn write(&self, name: &str, source: &str) -> PathBuf {
+        let path = self.folder.path().join(format!("{name}.rs"));
+        fs::write(&path, source).unwrap();
+        path
+    }
+
+    fn stem(&self, scene: usize, name: &str) -> PathBuf {
+        let folder = self.folder.path().join("cache").join(&self.hashes[scene]);
+        folder.join(format!("{name}.wav"))
+    }
+}
+
+#[test]
+fn each_microphone_hears_its_own_stem() {
+    let rendered = Rendered::new();
+    let unaided = rendered.unaided();
+    for mic in MICS {
+        let path = rendered.write(mic, &playing(&format!("self.gain * x.{mic}[n]")));
+        let ear = &rendered.run(&path, mic)[0];
+        let played: Vec<f32> = ear.iter().zip(&unaided[0]).map(|(a, b)| a - b).collect();
+        let likeness = MICS.map(|other| {
+            let stem = read_wav(&rendered.stem(0, &format!("target_mic_{other}"))).unwrap();
+            let sum = |a: &[f32], b: &[f32]| -> f32 { a.iter().zip(b).map(|(a, b)| a * b).sum() };
+            let played = &played[FIXED_DELAY..];
+            sum(played, &stem) / (sum(played, played) * sum(&stem, &stem)).sqrt()
+        });
+        for (other, likeness) in MICS.iter().zip(likeness) {
+            assert_eq!(
+                likeness > 0.3,
+                *other == mic,
+                "{mic} against {other}: {likeness}"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_microphone_programs_and_scenes_still_work() {
+    let rendered = Rendered::new();
+    let cros = lab("candidates/b2_plain_cros.rs");
+    let with_five = rendered.run(&cros, "five");
+    // As rendered from a response file with two microphones.
+    for scene in 0..SCENES {
+        for sound in ["target", "noise"] {
+            for mic in &MICS[2..] {
+                fs::remove_file(rendered.stem(scene, &format!("{sound}_mic_{mic}"))).unwrap();
+            }
+        }
+    }
+    let output = rendered.crosim(&["run", cros.to_str().unwrap()], "two");
+    assert!(String::from_utf8_lossy(&output.stdout).contains("have two microphones"));
+    assert_eq!(rendered.results("two"), with_five);
+
+    // One missing file is a fault, not a scene with two microphones.
+    let rendered = Rendered::new();
+    fs::remove_file(rendered.stem(0, "noise_mic_good_rear")).unwrap();
+    let output = rendered.crosim(&["run", cros.to_str().unwrap()], "broken");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+}
+
+#[test]
+fn a_program_that_whistles_only_in_scenes_is_rejected() {
+    let rendered = Rendered::new();
+    // Amplifies only what is louder than any of the gate's probes.
+    let source = playing("x.good[n] * self.gain").replace(
+        "for n in 0..BLOCK {",
+        "let loud = x.good.iter().map(|x| x * x).sum::<f32>() > 1.6e-5;
+         self.gain = if loud { 4.0 } else { 0.1 };
+         for n in 0..BLOCK {",
+    );
+    let candidate = rendered.write("loud", &source);
+    let path = rendered.folder.path().join("path.json");
+    let mut feedback = Feedback::load(None, 0.0).unwrap();
+    let mut run = |measured: bool, out: &str, extra: &[&str]| {
+        feedback.measured = measured;
+        fs::write(&path, serde_json::to_string(&feedback).unwrap()).unwrap();
+        let command = ["run", candidate.to_str().unwrap(), "--feedback"];
+        let command = [&command[..], &[path.to_str().unwrap()], extra].concat();
+        rendered.crosim(&command, out)
+    };
+    let rejected = run(true, "measured", &[]);
+    let stderr = String::from_utf8_lossy(&rejected.stderr);
+    assert!(
+        stderr.contains("rejected (feedback): whistles"),
+        "{rejected:?}"
+    );
+    assert!(!rendered.folder.path().join("measured").exists());
+
+    // On assumed values it is only reported, and heard only in the closed loop.
+    assert!(run(false, "open", &[]).status.success());
+    let facts = fs::read(rendered.folder.path().join("open/run.json")).unwrap();
+    let facts: serde_json::Value = serde_json::from_slice(&facts).unwrap();
+    assert!(
+        facts["feedback_margin_db"].as_f64().unwrap() < 0.0,
+        "{facts}"
+    );
+    assert_eq!(facts["feedback_measured"], false);
+    assert!(run(false, "closed", &["--closed-loop"]).status.success());
+    assert_ne!(rendered.results("open"), rendered.results("closed"));
 }
 
 #[test]

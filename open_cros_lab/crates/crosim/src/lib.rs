@@ -1,6 +1,7 @@
 pub mod build;
 pub mod catalog;
 pub mod device;
+pub mod feedback;
 pub mod fitness;
 pub mod gate;
 pub mod host;

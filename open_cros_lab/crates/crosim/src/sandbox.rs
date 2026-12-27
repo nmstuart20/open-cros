@@ -24,6 +24,8 @@ use crate::{
     Failure,
     build::{Built, Sizes, build},
     catalog::sha256_hex,
+    device::Signals,
+    feedback::Feedback,
     host::{self, TIMEOUT},
     process,
     program::Program,
@@ -54,6 +56,8 @@ fn fingerprint() -> String {
         include_bytes!("../../cros-candidate/src/bin/host.rs"),
         include_bytes!("../../cros-candidate/src/bin/image.rs"),
         include_bytes!("build.rs"),
+        include_bytes!("device.rs"),
+        include_bytes!("feedback.rs"),
         include_bytes!("host.rs"),
         include_bytes!("process.rs"),
         include_bytes!("program.rs"),
@@ -81,10 +85,10 @@ struct Request {
     work: Work,
 }
 
-/// Each is followed by two frames of audio, `good` and `deaf`.
-#[derive(Clone, Copy, Serialize, Deserialize)]
+/// Each is followed by one frame of audio for each microphone.
+#[derive(Clone, Serialize, Deserialize)]
 enum Work {
-    Play,
+    Play { feedback: Option<Feedback> },
     Count,
 }
 
@@ -224,23 +228,24 @@ impl Sandbox {
     }
 
     /// Like `host::play`. Can be called from several threads at once.
-    pub fn play(&self, good: &[f32], deaf: &[f32]) -> Result<Vec<f32>, Failure> {
-        let (done, samples) = self.ask(Work::Play, good, deaf)?;
+    pub fn play(&self, mics: &Signals, feedback: Option<&Feedback>) -> Result<Vec<f32>, Failure> {
+        let feedback = feedback.cloned();
+        let (done, samples) = self.ask(Work::Play { feedback }, mics)?;
         match done {
-            Done::Played if samples.len() == good.len() => Ok(samples),
+            Done::Played if samples.len() == mics[0].len() => Ok(samples),
             _ => Err(Failure::Tool(anyhow!("the sandbox sent the wrong reply"))),
         }
     }
 
     /// Like `host::instructions`.
-    pub fn instructions(&self, good: &[f32], deaf: &[f32]) -> Result<u64, Failure> {
-        match self.ask(Work::Count, good, deaf)?.0 {
+    pub fn instructions(&self, mics: &Signals) -> Result<u64, Failure> {
+        match self.ask(Work::Count, mics)?.0 {
             Done::Counted(count) => Ok(count),
             Done::Played => Err(Failure::Tool(anyhow!("the sandbox sent the wrong reply"))),
         }
     }
 
-    fn ask(&self, work: Work, good: &[f32], deaf: &[f32]) -> Result<(Done, Vec<f32>), Failure> {
+    fn ask(&self, work: Work, mics: &Signals) -> Result<(Done, Vec<f32>), Failure> {
         let gone = || anyhow!("the sandbox ended early; its limit is {LIFETIME:?}");
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = mpsc::channel();
@@ -253,8 +258,9 @@ impl Sandbox {
         let send = || -> Result<()> {
             let mut requests = lock(requests);
             write_json(&mut *requests, &Request { id, work })?;
-            write_audio(&mut *requests, good)?;
-            write_audio(&mut *requests, deaf)?;
+            for signal in mics {
+                write_audio(&mut *requests, signal)?;
+            }
             Ok(requests.flush()?)
         };
         send().with_context(gone)?;
@@ -322,11 +328,13 @@ pub fn worker() -> Result<()> {
     thread::scope(|scope| {
         // `crosim` outside never has more requests open than it has threads.
         while let Some(request) = next_request(&mut requests)? {
-            let good = read_audio(&mut requests)?;
-            let deaf = read_audio(&mut requests)?;
+            let mut mics = Signals::default();
+            for signal in &mut mics {
+                *signal = read_audio(&mut requests)?;
+            }
             let (built, replies) = (&built, &replies);
             scope.spawn(move || {
-                let (outcome, samples) = answer(built, request.work, &good, &deaf);
+                let (outcome, samples) = answer(built, &request.work, &mics);
                 let id = request.id;
                 let send = || -> Result<()> {
                     let mut replies = lock(replies);
@@ -345,19 +353,16 @@ pub fn worker() -> Result<()> {
     })
 }
 
-fn answer(
-    built: &Built,
-    work: Work,
-    good: &[f32],
-    deaf: &[f32],
-) -> (Outcome<Done>, Option<Vec<f32>>) {
+fn answer(built: &Built, work: &Work, mics: &Signals) -> (Outcome<Done>, Option<Vec<f32>>) {
     match work {
-        Work::Play => match host::play(&built.host, good, deaf, TIMEOUT) {
-            Ok(samples) => (Outcome::Ok(Done::Played), Some(samples)),
-            Err(failure) => (Outcome::from(Err(failure)), None),
-        },
+        Work::Play { feedback } => {
+            match host::play(&built.host, mics, feedback.as_ref(), TIMEOUT) {
+                Ok(samples) => (Outcome::Ok(Done::Played), Some(samples)),
+                Err(failure) => (Outcome::from(Err(failure)), None),
+            }
+        }
         Work::Count => {
-            let count = host::instructions(&built.host, good, deaf, TIMEOUT);
+            let count = host::instructions(&built.host, mics, TIMEOUT);
             (Outcome::from(count.map(Done::Counted)), None)
         }
     }

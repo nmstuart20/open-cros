@@ -16,10 +16,11 @@ from pathlib import Path
 import numpy as np
 import pyroomacoustics as pra
 
-from render import DEFAULT_HEAD, DEFAULT_MICS, load_head, room_responses
+from feedback import MICS
+from render import DEFAULT_HEAD, DEFAULT_MICS, load_head, places, room_responses
 
 # Where each response is heard.
-PLACES = ["center", "ear_good", "mic_good", "mic_deaf"]
+PLACES = ["center", "ear_good", *(f"mic_{name}" for name in MICS)]
 
 
 def placed_sources(scene):
@@ -34,7 +35,8 @@ def scene_responses(line, head_path, mics_path):
     mics = load_head(mics_path, scene["mics_sha256"])
     absorption, max_order = pra.inverse_sabine(scene["rt60_s"], scene["room_m"])
     room = (scene["room_m"], absorption, max_order, scene["listener_m"])
-    deaf, good, center = (0, 1, 2) if scene["deaf_side"] == "left" else (1, 0, 2)
+    where = places(scene["deaf_side"], mics.irs.shape[1])
+    good, center = where["good"], 2
 
     found = []
     for placed in placed_sources(scene):
@@ -42,7 +44,10 @@ def scene_responses(line, head_path, mics_path):
         ears, arrival = room_responses(head, *room, **place)
         at_mics, _ = room_responses(mics, *room, **place)
         samples = min(ears.shape[-1], at_mics.shape[-1])
-        heard = [ears[center], ears[good], at_mics[good], at_mics[deaf]]
+        heard = [ears[center], ears[good]]
+        # A file with two microphones leaves the others silent.
+        silence = np.zeros(samples)
+        heard += [at_mics[where[name]] if name in where else silence for name in MICS]
         response = np.stack([x[:samples] for x in heard]).astype(np.float32)
         found.append((response, int(arrival[good])))
     return found

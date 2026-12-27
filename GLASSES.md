@@ -47,7 +47,7 @@ In simulation, going from two to five microphones raised the word measure by 0.0
 
 Speed of the neural units doesn't decide this. B6 needs about 27 million multiplications a second, well under 1% of what either chip can do. The E4 wins on memory: its permanent memory would hold a network 20 to 50 times the size of B6 without another chip.
 
-**The main processor is slower than the Teensy's:** 400 MHz against 600. B6 needs about 185,000 instructions per millisecond on the development computer, and half of the E4's time is about 200,000 cycles. Whether it fits has to be measured (step 2). If it doesn't, its network moves to a neural unit.
+**The main processor is slower than the Teensy's:** 400 MHz against 600. On an emulated processor of the same kind, B8 needs about 258,000 instructions per millisecond, without its network, which runs on a neural unit. There are 400,000 cycles, and some instructions take two. So it may fit, but not with much to spare, and has to be measured (step 2).
 
 **What will limit the network** is battery, heat and delay. A 120 mAh battery holds about 0.44 Wh:
 
@@ -106,13 +106,15 @@ Order first:
 
 The Infineon flexible boards are 25 × 4.5 mm, with a 4 × 3 × 1.2 mm microphone. Wires can be soldered straight onto them. The Adafruit boards are 14 × 12.8 mm, too wide for the arms, so they're only for the desk.
 
+The program for all of these steps is written, and tested on an emulated processor. How to build it, wire it and go through the steps: [firmware](open_cros_lab/firmware/README.md).
+
 Work in this order:
 
 1. **One microphone to the audio jack.** Check the voltage of each kit pin before connecting anything.
 2. **Five microphones at once.** Two share a data line, so five need three data lines. Record a clap and check that all five stay lined up over an hour.
 3. **B6 on the kit's main processor.** It uses only the two front microphones and is already plain Rust without an operating system. Its output must match the simulator's.
 4. **Measure** the delay from microphone to speaker, the processor load and the power. The kit has places to measure the chip's current.
-5. **A network on the neural units.** Do this with whatever B7 becomes.
+5. **A network on the neural units.** Do this with B8. Its network is already converted, and Arm's compiler estimates 0.7 to 1.0 ms for each step of 4 ms ([SPEC §6.5](open_cros_lab/SPEC.md#65-the-network-on-a-neural-unit)). Compare its output with the simulator's, and measure the real time and power.
 
 **Go on if** B6 runs without dropouts for an hour, and the whole delay is at most 5 ms.
 
@@ -136,7 +138,14 @@ Put the five microphones inside the frame and keep the right speaker, with one c
 - [ ] No whistling at the highest gain, also with a hand cupped over the speaker
 - [ ] Nothing that touches skin gets warm, and all batteries stay in the pouch
 
-**Whistling is the biggest unknown.** The speaker sits near the right microphones, and B6 can amplify by up to 12 dB. Our simulator has no path from the speaker back to the microphones. Measure that path in this step. If it whistles, lower the gain first, then add feedback cancellation and put the path into the simulator.
+**Whistling is the biggest unknown.** The speaker sits near the right microphones, and B6 can amplify by up to 12 dB. On the path the simulator assumes, B6 and B7 both whistle, by 4 to 9 dB, and are then worse than no device. B8 was trained with that path and has 7 to 9 dB to spare, which a hand near the ear may use up. The path is a guess from photos, so measure the real one in this step:
+
+1. Play a sweep through the speaker with the glasses on, once as they are and once with a hand cupped over the arm.
+2. Record all five microphones, and the sound at the ear with EARS.
+3. For each microphone, work out its response for an impulse of 1 at the ear, and put them in a file like `open_cros_lab/assets/feedback_placeholder.json` with `"measured": true` ([SPEC §5.4](open_cros_lab/SPEC.md#54-from-the-speaker-back-to-the-microphones)).
+4. `crosim gate --feedback FILE` then rejects every program that would whistle.
+
+If it still whistles, lower the gain first, then add feedback cancellation.
 
 **Then use it:**
 
@@ -148,14 +157,14 @@ The recordings also give us what the simulator lacks: real rooms, your head and 
 
 ## Step 4: Train for five microphones
 
-- The simulator and the program interface pass only two microphones today. Extend both to five.
-- Raise the size limit for weights, now 128 KiB. The larger version of B7 needs 1,088 KiB.
-- Use what B7 teaches us about training, then train the five-microphone version.
+- The simulator, the program interface and training handle five microphones since December 25. The first network trained with them, B8, beats the best one with two ([SPEC, M5g](open_cros_lab/SPEC.md#12-milestones)).
 - Measure how these microphones pick up sound from each direction, and train on that. The current data comes from other glasses and is for non-commercial use only.
 
 ## Step 5: Everything inside the frame
 
 Start only when step 3 is something you want to keep wearing.
+
+A [draft schematic plan](docs/glasses-board.md) is being prepared ahead of time: block diagram, candidate parts, and what has to wait for the kit. It includes the radio, the camera and USB data.
 
 - **Board:** the E4, power supply, charger, amplifier and radio on a narrow board in one arm, battery in the other. The left speaker isn't needed, which frees up space.
 - **Manufacturing:** the E4's connections are 0.4 or 0.5 mm apart, so have the board assembled by a service.
@@ -165,7 +174,7 @@ Start only when step 3 is something you want to keep wearing.
 
 ## Step 6: Camera
 
-The camera waits because nothing we have built uses it yet, and it costs power, space and wires. Reserve room for it in the frame now. The likely use is seeing who is talking, which could tell the network which voice to follow. Decide that before choosing a module, because it sets the resolution, the field of view and the power.
+The first wearable has no camera, because nothing we have built uses one yet, and it costs power, space and wires. The first board inside the frame does have one ([plan](docs/glasses-board.md#camera)). The likely use is seeing who is talking, which could tell the network which voice to follow. Decide that before choosing a module, because it sets the resolution, the field of view and the power.
 
 People around you should be able to see when it's on.
 

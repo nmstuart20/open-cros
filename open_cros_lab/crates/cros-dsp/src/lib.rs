@@ -101,23 +101,32 @@ impl NoiseFloor {
 /// Two real signals fit into one transform, as its real and imaginary parts. Make it a
 /// `const`, so that its table doesn't count as state.
 pub struct Fft<const N: usize> {
-    /// cos and sin of 2 pi k / N in turn, for k below N / 2.
-    table: [f32; N],
+    /// cos and sin of pi k / half, for k below half. They start at `half`, which is every
+    /// power of two below N, so that each step reads its own in a row.
+    cos: [f32; N],
+    sin: [f32; N],
 }
 
 impl<const N: usize> Fft<N> {
     #[allow(clippy::new_without_default)]
     pub const fn new() -> Self {
         assert!(N.is_power_of_two() && N >= 2);
-        let mut table = [0.0; N];
+        let (mut cos, mut sin) = ([0.0; N], [0.0; N]);
         let mut k = 0;
         while k < N / 2 {
-            let (sin, cos) = sin_cos(2.0 * core::f64::consts::PI * k as f64 / N as f64);
-            table[2 * k] = cos as f32;
-            table[2 * k + 1] = sin as f32;
+            let (s, c) = sin_cos(2.0 * core::f64::consts::PI * k as f64 / N as f64);
+            // The step with `half` uses every (N / 2 / half)th of these angles.
+            let (mut half, mut at) = (N / 2, k);
+            loop {
+                (cos[half + at], sin[half + at]) = (c as f32, s as f32);
+                if at % 2 == 1 || half == 1 {
+                    break;
+                }
+                (half, at) = (half / 2, at / 2);
+            }
             k += 1;
         }
-        Self { table }
+        Self { cos, sin }
     }
 
     pub fn forward(&self, re: &mut [f32; N], im: &mut [f32; N]) {
@@ -129,17 +138,35 @@ impl<const N: usize> Fft<N> {
                 im.swap(i, j);
             }
         }
+        // The first two steps together, because loops this short cost more than their content.
         let mut half = 1;
+        if N >= 4 {
+            let (cos, sin) = (self.cos[3], self.sin[3]);
+            for (re, im) in re.as_chunks_mut().0.iter_mut().zip(im.as_chunks_mut().0) {
+                let ([r0, r1, r2, r3], [i0, i1, i2, i3]) = (*re, *im);
+                let (a, b) = ([r0 + r1, i0 + i1], [r0 - r1, i0 - i1]);
+                let (c, d) = ([r2 + r3, i2 + i3], [r2 - r3, i2 - i3]);
+                let (x, y) = (d[0] * cos + d[1] * sin, d[1] * cos - d[0] * sin);
+                *re = [a[0] + c[0], b[0] + x, a[0] - c[0], b[0] - x];
+                *im = [a[1] + c[1], b[1] + y, a[1] - c[1], b[1] - y];
+            }
+            half = 4;
+        }
         while half < N {
-            for k in 0..half {
-                let turn = k * (N / half);
-                let (cos, sin) = (self.table[turn], self.table[turn + 1]);
-                for a in (k..N).step_by(2 * half) {
-                    let b = a + half;
-                    let x = re[b] * cos + im[b] * sin;
-                    let y = im[b] * cos - re[b] * sin;
-                    (re[b], im[b]) = (re[a] - x, im[a] - y);
-                    (re[a], im[a]) = (re[a] + x, im[a] + y);
+            let (cos, sin) = (&self.cos[half..2 * half], &self.sin[half..2 * half]);
+            for (re, im) in re
+                .chunks_exact_mut(2 * half)
+                .zip(im.chunks_exact_mut(2 * half))
+            {
+                let (re_a, re_b) = re.split_at_mut(half);
+                let (im_a, im_b) = im.split_at_mut(half);
+                // Slices of one length, so that the compiler can do several k at once.
+                let (re_b, im_a, im_b) = (&mut re_b[..half], &mut im_a[..half], &mut im_b[..half]);
+                for k in 0..half {
+                    let x = re_b[k] * cos[k] + im_b[k] * sin[k];
+                    let y = im_b[k] * cos[k] - re_b[k] * sin[k];
+                    (re_b[k], im_b[k]) = (re_a[k] - x, im_a[k] - y);
+                    (re_a[k], im_a[k]) = (re_a[k] + x, im_a[k] + y);
                 }
             }
             half *= 2;

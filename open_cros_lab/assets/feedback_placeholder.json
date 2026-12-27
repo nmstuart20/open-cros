@@ -1,0 +1,39 @@
+{
+ "about": "Assumed, not measured: a point source in free air, distances from photos",
+ "measured": false,
+ "sample_rate": 16000,
+ "responses": {
+  "good": [
+   0.814
+  ],
+  "deaf": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0975
+  ],
+  "good_rear": [
+   2.3333
+  ],
+  "deaf_rear": [
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0975
+  ],
+  "center": [
+   0.0,
+   0.0,
+   0.0,
+   0.35
+  ]
+ }
+}

@@ -101,6 +101,12 @@ def test_stems_are_on_the_right_side(head, sources, deaf_side):
         )
 
 
+def sofa_responses(path):
+    """As they are in the file, before `Head` equalizes them."""
+    file = MeasuredDirectivityFile(path, fs=None)
+    return file.impulse_responses.astype(np.float64)
+
+
 @pytest.fixture(scope="module")
 def late_mics(tmp_path_factory):
     """Microphones that hear what the ears do, 5 samples later."""
@@ -123,6 +129,63 @@ def test_microphones_have_their_own_responses(head, sources, late_mics, deaf_sid
     for name in ["target_mic_good", "target_mic_deaf", "noise_mic_deaf"]:
         late, early = stems[name][5:], at_ears[name][:-5]
         assert db(rms(late - early) / rms(early)) < -30
+
+
+# How late each microphone of the file below is: left, right, left rear, right rear, center.
+LATE = [5, 7, 11, 13, 17]
+
+
+@pytest.fixture(scope="module")
+def five_mics(tmp_path_factory):
+    """Microphones that all hear what the left ear does, each with its own delay."""
+    path = tmp_path_factory.mktemp("mics") / "five.sofa"
+    head = Head(HEAD)
+    left = head.irs[:, 0]
+    irs = [np.pad(left, [(0, 0), (late, max(LATE) - late)]) for late in LATE]
+    x, y, z = head.directions.T
+    azimuth, colatitude = np.arctan2(y, x) % (2 * np.pi), np.arccos(z)
+    write_sofa(path, np.stack(irs, axis=1), azimuth, colatitude, FS, {})
+    return path
+
+
+@pytest.mark.parametrize("deaf_side", ["left", "right"])
+def test_five_microphones_are_named_by_side(head, sources, five_mics, deaf_side):
+    s = scene(sources, target=0, deaf_side=deaf_side)
+    stems = render.render(s, sources, head, Head(five_mics))
+    names = ["deaf", "good", "deaf_rear", "good_rear", "center"]
+    if deaf_side == "right":
+        names = ["good", "deaf", "good_rear", "deaf_rear", "center"]
+    for sound in ["target", "noise"]:
+        first = stems[f"{sound}_mic_{names[0]}"]
+        for name, late in zip(names, LATE, strict=True):
+            extra = late - LATE[0]
+            mic = stems[f"{sound}_mic_{name}"]
+            error = rms(mic[extra:] - first[: len(first) - extra]) / rms(first)
+            # Room reflections arrive between samples, so not exactly the same.
+            assert db(error) < -30, name
+
+
+def test_more_microphones_leave_the_first_two_alone(head, sources, late_mics, tmp_path):
+    two = Head(late_mics)
+    # From `head`, as in `late_mics`, so that both files hold the same directions to the
+    # last bit. Some reflections are exactly between two, and rounding would pick one.
+    x, y, z = head.directions.T
+    irs = sofa_responses(late_mics)
+    others = np.random.default_rng(0).normal(size=(len(x), 3, irs.shape[2]))
+    irs = np.concatenate([irs, others], axis=1)
+    path = tmp_path / "five.sofa"
+    write_sofa(path, irs, np.arctan2(y, x) % (2 * np.pi), np.arccos(z), FS, {})
+    s = scene(sources, target=-60)
+    before = render.render(s, sources, head, two)
+    after = render.render(s, sources, head, Head(path))
+    assert len(after) == len(before) + 6
+    for name, stem in before.items():
+        np.testing.assert_array_equal(stem, after[name])
+
+
+def test_other_numbers_of_microphones_are_refused():
+    with pytest.raises(ValueError, match="2 or 5 microphones, not 3"):
+        render.places("left", 3)
 
 
 def test_the_manifest_decides_which_microphones_are_used(sources, late_mics, tmp_path):

@@ -1,13 +1,17 @@
-"""Train B6, a small network that sets the gain of each frequency band (SPEC §9.6).
+"""Train a network that sets the gain of each frequency band (SPEC §9.6). B6:
 
     uv run train.py ../data/train ../cache/train/first --haspi-weight 0
     uv run train.py ../data/train ../cache/train/second --start ../cache/train/first/network.pt
+
+The README has the exact settings of B6, B7 and B8.
 
 Every step mixes new scenes: a room from `responses.py`, speech from the `train` split,
 the microphones, the network, the speaker, the limiter and the open ear. HASPI can't be
 trained on directly, so the network learns to raise an approximation of it
 (`soft_haspi.py`) and the measure behind STOI. The first is three times slower, so a first
-run without it saves time. The verdict is left to HASPI itself.
+run without it saves time. B7's second run replaces STOI's measure with what a speech model
+hears (`speech_features.py`). The verdict is left to HASPI itself and to recognizers that
+no training uses.
 
 Training on a GPU may not repeat exactly. The score of the saved weights does.
 """
@@ -27,10 +31,13 @@ import torch
 from scipy.io import wavfile
 from torch.nn import functional
 
-from network import FS, Network
+from feedback import MICS
+from feedback import load as load_feedback
+from network import FIVE_HIDDEN, FRAME, FS, HIDDEN, FiveNetwork, Network
 from render import P_REF, one_turn
 from responses import PLACES, placed_sources
 from soft_haspi import soft_haspi
+from speech_features import SpeechFeatures, load
 
 SAMPLES = 4 * FS
 # Talk before the scene starts, whose echoes are still heard.
@@ -52,6 +59,20 @@ STOI_BANDS = 17
 STOI_LOWEST_HZ = 150.0
 STOI_SEGMENT = 24  # 384 ms
 STOI_ACTIVE_DB = 40.0
+
+# How far real microphones differ from the measured ones, as standard deviations. A beam
+# that needs a perfect match would fail on real glasses.
+MISMATCH_DB, MISMATCH_SAMPLES = 1.0, 0.05
+
+# How often sound goes around the loop while training, and how much louder or quieter than
+# in the file the path is in each scene, in dB. In this share of the scenes there is none.
+ROUNDS = 2
+PATH_DB = (-20.0, 3.0)
+NO_PATH_SHARE = 0.25
+# Sound should come back at least this much weaker than it was. The cost of missing that by
+# 1 dB, against measures that are all below 1.
+LOOP_MARGIN_DB = 6.0
+LOOP_COST = 0.05
 
 # How much more it matters to make a scene worse than to make it better.
 HARM_WEIGHT = 1.0
@@ -168,17 +189,28 @@ def rms(x):
     return torch.sqrt(torch.mean(x**2, dim=-1) + 1e-20)
 
 
-def mix(batch):
+def mismatch(batch, size, rng):
+    """A gain for each scene, microphone and FFT bin, as if no two were quite alike."""
+    scenes = len(batch["snr_db"])
+    level, late = torch.randn(2, scenes, len(MICS), 1, generator=rng)
+    turn = 2 * np.pi * torch.arange(size // 2 + 1) / size
+    gain = 10 ** (level * MISMATCH_DB / 20)
+    return torch.polar(gain.expand(-1, -1, len(turn)), -late * MISMATCH_SAMPLES * turn)
+
+
+def mix(batch, real_mics=False):
     """What the ear and the microphones hear, and the clean speech, in pascals. Levels are
-    set as in render.py."""
+    set as in render.py. With `real_mics`, the microphones differ a little."""
     size = BEFORE + SAMPLES
     owner, scenes = batch["owner"], len(batch["snr_db"])
+    rng = torch.Generator().manual_seed(batch["noise_seed"])
+    response = torch.fft.rfft(batch["response"], size)
+    if real_mics:
+        found = mismatch(batch, size, rng).to(owner.device)[owner]
+        response = torch.cat([response[:, :2], response[:, 2:] * found], dim=1)
     # Circular, but only the part before the scene wraps around.
-    wet = torch.fft.irfft(
-        torch.fft.rfft(batch["audio"])[:, None]
-        * torch.fft.rfft(batch["response"], size),
-        size,
-    )[..., BEFORE:]
+    wet = torch.fft.irfft(torch.fft.rfft(batch["audio"])[:, None] * response, size)
+    wet = wet[..., BEFORE:]
     now = torch.arange(SAMPLES, device=owner.device)
     talking = (now >= batch["span"][:, :1]) & (now < batch["span"][:, 1:])
     share = talking.float().mean(-1)
@@ -202,8 +234,7 @@ def mix(batch):
     ref = total(batch["dry"], is_target / dry_level) * pressure[:, None]
 
     heard = target + noise
-    rng = torch.Generator().manual_seed(batch["noise_seed"])
-    hiss = torch.randn(scenes, 2, SAMPLES, generator=rng).to(owner.device)
+    hiss = torch.randn(scenes, len(MICS), SAMPLES, generator=rng).to(owner.device)
     microphones = heard[:, 2:] + SELF_NOISE_PA * hiss
     return ref, heard[:, 1], (microphones / FULL_SCALE_PA).clamp(-1, 1)
 
@@ -230,13 +261,53 @@ def limit(x):
     return x * torch.clamp(CEILING_PA / level, max=1.0)
 
 
-def aided(unaided, played):
-    """Adds the device's sound to the open ear."""
+def device(played):
+    """What the ear hears of the device, in pascals."""
     size = SAMPLES + 1536
     spectrum = torch.fft.rfft(played * FULL_SCALE_PA, size)
     sound = torch.fft.irfft(spectrum * speaker_response(size).to(played.device), size)
-    sound = limit(sound[:, : SAMPLES - FIXED_DELAY])
-    return unaided + functional.pad(sound, (FIXED_DELAY, 0))
+    return functional.pad(limit(sound[:, : SAMPLES - FIXED_DELAY]), (FIXED_DELAY, 0))
+
+
+def aided(unaided, played):
+    """Adds the device's sound to the open ear."""
+    return unaided + device(played)
+
+
+class Loop:
+    """The way back from the speaker to the microphones (SPEC §5.4)."""
+
+    def __init__(self, path, where):
+        taps = torch.from_numpy(load_feedback(path)).to(where)
+        self.size = SAMPLES + taps.shape[-1]
+        self.response = torch.fft.rfft(taps, self.size)
+        # At the bins of the network's filters, the speaker included.
+        strength = torch.fft.rfft(taps, FRAME).abs()
+        self.strength = strength * speaker_response(FRAME).to(where).abs()
+
+    @torch.no_grad()
+    def heard(self, network, microphones, seed):
+        """The microphones when they also hear the device. Going around a few times comes
+        close to the real loop, as long as sound comes back weaker each time."""
+        rng = torch.Generator().manual_seed(seed)
+        level, chance = torch.rand(2, len(microphones), 1, 1, generator=rng)
+        level = PATH_DB[0] + (PATH_DB[1] - PATH_DB[0]) * level
+        gain = 10 ** (level / 20) * (chance >= NO_PATH_SHARE)
+        gain = gain.to(microphones.device) / FULL_SCALE_PA
+        heard = microphones
+        for _ in range(ROUNDS):
+            sound = torch.fft.rfft(device(network(heard)), self.size)[:, None]
+            back = torch.fft.irfft(sound * self.response, self.size)[..., :SAMPLES]
+            heard = (microphones + gain * back).clamp(-1, 1)
+        return heard
+
+    def excess_db(self, network, taps):
+        """How far the loop gain is above the margin, at the worst frequency of each hop.
+        Adds up all microphones as if they were in step, which they may be somewhere."""
+        gains = network.gain_from_each(taps)
+        loop = (gains * self.strength[: gains.shape[2]]).sum(2)
+        loop_db = 20 * torch.log10(loop + 1e-6)
+        return functional.relu(loop_db + LOOP_MARGIN_DB).amax(-1).mean()
 
 
 def stoi_bands():
@@ -270,18 +341,31 @@ def match(ref, ear):
     return (correlation * weight).sum(-1) / weight.sum(-1)
 
 
-def improvements(network, batch, with_haspi=True):
-    """For each scene, against no device: in `match` and, if asked for, in `soft_haspi`."""
-    ref, unaided, microphones = mix(batch)
-    heard = aided(unaided, network(microphones[:, 0], microphones[:, 1]))
-    found = [match(ref, heard) - match(ref, unaided)]
-    if with_haspi:
-        haspi = soft_haspi(SAMPLES, ref.device)
-        clean = haspi.reference(ref)
+class Match:
+    """`match`, used like the other measures."""
+
+    def reference(self, ref):
+        return ref
+
+    def score(self, ref, ear):
+        return match(ref, ear)
+
+
+def improvements(network, batch, measures, loop=None, real_mics=False):
+    """By measure and for each scene, against no device. Also how much the device risks
+    whistling, if there is a `loop`."""
+    ref, unaided, microphones = mix(batch, real_mics)
+    if loop:
+        microphones = loop.heard(network, microphones, batch["noise_seed"])
+    taps = network.filters(microphones)
+    heard = aided(unaided, network.play(microphones, taps))
+    found = {}
+    for name, measure in measures.items():
+        clean = measure.reference(ref)
         with torch.no_grad():
-            before = haspi.score(clean, unaided)
-        found.append(haspi.score(clean, heard) - before)
-    return found
+            before = measure.score(clean, unaided)
+        found[name] = measure.score(clean, heard) - before
+    return found, loop.excess_db(network, taps) if loop else torch.zeros(())
 
 
 def value(delta):
@@ -315,9 +399,7 @@ def set_scales(network, batches):
     found = []
     for batch in batches:
         _, _, microphones = mix(batch)
-        found.append(
-            network.features(microphones[:, 0], microphones[:, 1]).flatten(0, 1)
-        )
+        found.append(network.features(microphones).flatten(0, 1))
     found = torch.cat(found)
     network.mean.copy_(found.mean(0))
     network.scale.copy_(1 / (found.std(0) + 1e-3))
@@ -328,9 +410,9 @@ def check(network, batches):
     """Mean improvement in `soft_haspi` over held-back rooms and talkers, in all and by situation."""
     by_stratum = defaultdict(list)
     for batch, strata in batches:
-        for stratum, delta in zip(
-            strata, improvements(network, batch)[1].tolist(), strict=True
-        ):
+        haspi = {"haspi": soft_haspi(SAMPLES, batch["owner"].device)}
+        found = improvements(network, batch, haspi)[0]["haspi"]
+        for stratum, delta in zip(strata, found.tolist(), strict=True):
             by_stratum[stratum].append(delta)
     means = {stratum: float(np.mean(d)) for stratum, d in sorted(by_stratum.items())}
     return float(np.mean(list(means.values()))), means
@@ -348,7 +430,20 @@ def main():
     parser.add_argument("out", type=Path, help="folder for the results")
     parser.add_argument("--steps", type=int, default=5000)
     parser.add_argument(
-        "--haspi-weight", type=float, default=2.0, help="next to 1 for STOI's measure"
+        "--five", action="store_true", help="use all microphones, as B8"
+    )
+    parser.add_argument("--hidden", type=int, help="units; B7 has 384")
+    parser.add_argument(
+        "--feedback",
+        type=Path,
+        help="path from the speaker to the microphones, which the network learns to live with",
+    )
+    parser.add_argument(
+        "--match-weight", type=float, default=1.0, help="of STOI's measure in the goal"
+    )
+    parser.add_argument("--haspi-weight", type=float, default=2.0)
+    parser.add_argument(
+        "--speech-weight", type=float, default=0.0, help="needs `transformers`"
     )
     parser.add_argument("--batch", type=int, default=24)
     parser.add_argument("--rate", type=float, default=2e-3)
@@ -357,28 +452,45 @@ def main():
     parser.add_argument("--device", default=best_device(), help="cpu, mps or cuda")
     parser.add_argument("--start", type=Path, help="weights to go on from (network.pt)")
     args = parser.parse_args()
+    weights = {
+        "match": args.match_weight,
+        "haspi": args.haspi_weight,
+        "speech": args.speech_weight,
+    }
+    weights = {name: weight for name, weight in weights.items() if weight > 0}
+    if not weights:
+        parser.error("nothing to learn: every weight is 0")
     args.out.mkdir(parents=True, exist_ok=True)
+    args.hidden = args.hidden or (FIVE_HIDDEN if args.five else HIDDEN)
 
-    device = torch.device(args.device)
+    where = torch.device(args.device)
     torch.manual_seed(args.seed)
     material = Material(args.data, checking=False)
     held_back = Material(args.data, checking=True)
     checks = [
-        (to_device(arrays, device), strata)
+        (to_device(arrays, where), strata)
         for arrays, strata in (
             held_back.batch(np.random.default_rng([0, i]), args.batch)
             for i in range(CHECK_BATCHES)
         )
     ]
 
-    network = Network().to(device)
+    make_measure = {
+        "match": Match,
+        "haspi": lambda: soft_haspi(SAMPLES, where),
+        "speech": lambda: SpeechFeatures(load(where)),
+    }
+    measures = {name: make_measure[name]() for name in weights}
+
+    loop = Loop(args.feedback, where) if args.feedback else None
+    network = (FiveNetwork if args.five else Network)(args.hidden).to(where)
     if args.start:
-        network.load_state_dict(torch.load(args.start, map_location=device))
+        network.load_state_dict(torch.load(args.start, map_location=where))
     else:
         first = [
             material.batch(np.random.default_rng([1, i]), args.batch) for i in range(4)
         ]
-        set_scales(network, [to_device(arrays, device) for arrays, _ in first])
+        set_scales(network, [to_device(arrays, where) for arrays, _ in first])
     optimizer = torch.optim.AdamW(network.parameters(), lr=args.rate, weight_decay=1e-2)
     schedule = torch.optim.lr_scheduler.OneCycleLR(
         optimizer, args.rate, total_steps=args.steps, pct_start=0.05
@@ -393,13 +505,12 @@ def main():
         return material.batch(rng, args.batch)[0]
 
     start = time.monotonic()
-    recent = []
+    recent, excesses = [], []
     for step, arrays in enumerate(prefetch(make, args.steps), 1):
-        batch = to_device(arrays, device)
-        found = improvements(network, batch, with_haspi=args.haspi_weight > 0)
-        loss = -value(found[0])
-        if args.haspi_weight > 0:
-            loss = loss - args.haspi_weight * value(found[1])
+        batch = to_device(arrays, where)
+        found, excess_db = improvements(network, batch, measures, loop, args.five)
+        gain = sum(weights[name] * value(delta) for name, delta in found.items())
+        loss = LOOP_COST * excess_db - gain
         optimizer.zero_grad()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(
@@ -408,6 +519,7 @@ def main():
         optimizer.step()
         schedule.step()
         recent.append(-loss.detach())
+        excesses.append(excess_db.detach())
         if step % args.check_every == 0 or step == args.steps:
             overall, by_stratum = check(network, checks)
             entry = {
@@ -415,9 +527,10 @@ def main():
                 "seconds": round(time.monotonic() - start),
                 "training": float(torch.stack(recent).mean()),
                 "held_back": overall,
+                "loop_excess_db": float(torch.stack(excesses).mean()),
                 "strata": by_stratum,
             }
-            recent = []
+            recent, excesses = [], []
             print(json.dumps(entry), file=log, flush=True)
             print(
                 f"{step}: {entry['training']:+.4f} in training, HASPI about {overall:+.4f} held back, "
@@ -426,11 +539,11 @@ def main():
             )
             torch.save(network.state_dict(), args.out / "network.pt")
 
-    weights = network.to_bytes()
-    (args.out / "b6_network.weights").write_bytes(weights)
-    digest = hashlib.sha256(weights).hexdigest()
+    learned = network.to_bytes()
+    (args.out / "network.weights").write_bytes(learned)
+    digest = hashlib.sha256(learned).hexdigest()
     print(json.dumps({"weights_sha256": digest}), file=log, flush=True)
-    print(f"{len(weights)} bytes of weights, SHA-256 {digest}")
+    print(f"{len(learned)} bytes of weights, SHA-256 {digest}")
 
 
 if __name__ == "__main__":

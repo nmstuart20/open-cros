@@ -1,0 +1,19 @@
+# What the kit's program is built on: Alif's version of Zephyr, which has the drivers for
+# the E8's microphones and sound output, and Arm's driver for the neural units.
+manifest:
+  remotes:
+    - name: alif
+      url-base: https://github.com/alifsemi
+  projects:
+    - name: zephyr
+      remote: alif
+      repo-path: zephyr_alif
+      revision: 8a693e388ee2e2182f28f4f4806d62ec5a5aead4
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_alif
+          - hal_ethos_u
+  self:
+    path: manifest

@@ -1,0 +1,37 @@
+mainmenu "The kit's program"
+
+config KIT_EMULATED
+	bool
+	default y if BOARD_MPS3
+	help
+	  Runs in QEMU, from a file and to a file.
+
+choice KIT_ALGORITHM
+	prompt "What happens to the sound"
+	default KIT_THROUGH
+config KIT_THROUGH
+	bool "The front right microphone goes straight to the speaker"
+config KIT_B6
+	bool "B6, on the main processor"
+config KIT_B8
+	bool "B8, with its network on the neural unit Ethos-U55"
+	select KIT_FIVE_MICS
+endchoice
+
+config KIT_FIVE_MICS
+	bool "Five microphones on the kit's pins, instead of the two on its board"
+
+config KIT_BLOCKS_AHEAD
+	int "Milliseconds that the speaker is ahead of the work"
+	range 1 2
+	default 2 if KIT_B6
+	default 1
+	help
+	  Each one is added to the delay. B6 can't play before it has done all its work, and
+	  that takes up to about a millisecond.
+
+config KIT_RECORD
+	bool "Keep the last 26 seconds of all microphones in memory, for a debugger to read"
+	depends on !KIT_EMULATED
+
+source "Kconfig.zephyr"
